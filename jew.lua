@@ -3,9 +3,10 @@
 ]]
 --[[
     SKELETON + FULL MODEL OUTLINE + AIMBOT + TRIGGERBOT + HUMANIZE MENU
-    → Saves settings (ESP, Aimbot, Triggerbot, Smoothness, Humanize, Delay, Priority, Excludes)
+    → Fixed ESP (skeleton + labels no longer bug out)
+    → Cleaner aim lock on body
+    → Saves settings
     → Aim Priority selector
-    → Continuous triggerbot with set delay
 ]]
 local Players          = game:GetService("Players")
 local RunService       = game:GetService("RunService")
@@ -22,13 +23,12 @@ local FOV_RADIUS = 350
 local OUTLINE_COLOR = Color3.fromRGB(255, 60, 60)
 local SKELETON_COLOR = Color3.fromRGB(255, 255, 255)
 
--- Default settings
 local Settings = {
 	ESPEnabled = true,
 	AimbotEnabled = true,
 	TriggerbotEnabled = false,
-	HumanizeLevel = 0.55,
-	AimSmoothness = 0.65,
+	HumanizeLevel = 0.45,
+	AimSmoothness = 0.55,
 	TriggerDelay = 0.08,
 	AimPriority = "Neck",
 	ExcludeText = "",
@@ -37,7 +37,6 @@ local Settings = {
 local UIVisible = false
 local SettingsFile = "aimbot_settings.json"
 
--- Permanent hard excludes
 local PermanentExcludes = {
 	["beenbeams"] = true,
 }
@@ -59,7 +58,6 @@ local function rebuildExcludes(text)
 	end
 end
 
--- Save / Load
 local function saveSettings()
 	if writefile then
 		pcall(function()
@@ -86,16 +84,15 @@ loadSettings()
 
 local function getHumanizeValues()
 	return {
-		reactionMin = 0.025 + Settings.HumanizeLevel * 0.35,
-		reactionMax = 0.08 + Settings.HumanizeLevel * 0.65,
-		offsetMin = 0.06 + Settings.HumanizeLevel * 0.7,
-		offsetMax = 0.22 + Settings.HumanizeLevel * 2.0,
-		inconsistency = 0.1 + Settings.HumanizeLevel * 0.8,
-		smoothness = 0.2 + Settings.HumanizeLevel * 0.75,
+		reactionMin = 0.015 + Settings.HumanizeLevel * 0.25,
+		reactionMax = 0.05 + Settings.HumanizeLevel * 0.45,
+		offsetMin = 0.04 + Settings.HumanizeLevel * 0.45,
+		offsetMax = 0.12 + Settings.HumanizeLevel * 1.4,
+		inconsistency = 0.05 + Settings.HumanizeLevel * 0.55,
+		smoothness = 0.15 + Settings.HumanizeLevel * 0.55,
 	}
 end
 
--- ScreenGui
 local screenGui = Instance.new("ScreenGui")
 screenGui.Name = "ESPGui"
 screenGui.ResetOnSpawn = false
@@ -104,7 +101,7 @@ screenGui.DisplayOrder = 999999
 screenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 screenGui.Parent = game:GetService("CoreGui")
 
--- ==================== FULL MENU (Right Shift) ====================
+-- Menu (same structure, slightly cleaner)
 local uiFrame = Instance.new("Frame")
 uiFrame.Size = UDim2.new(0, 280, 0, 450)
 uiFrame.Position = UDim2.new(0.5, -140, 0.5, -225)
@@ -157,7 +154,6 @@ createToggle("ESP", 40, "ESPEnabled")
 createToggle("Aimbot", 75, "AimbotEnabled")
 createToggle("Triggerbot", 110, "TriggerbotEnabled")
 
--- Aim Priority buttons
 local priorityLabel = Instance.new("TextLabel")
 priorityLabel.Size = UDim2.new(1, 0, 0, 16)
 priorityLabel.Position = UDim2.new(0, 0, 0, 145)
@@ -201,7 +197,6 @@ createPriorityBtn("Neck", 80)
 createPriorityBtn("Torso", 145)
 createPriorityBtn("Legs", 210)
 
--- Trigger delay
 local delayTriggerLabel = Instance.new("TextLabel")
 delayTriggerLabel.Size = UDim2.new(1, 0, 0, 16)
 delayTriggerLabel.Position = UDim2.new(0, 0, 0, 195)
@@ -237,7 +232,6 @@ triggerDelayBox.FocusLost:Connect(function()
 	end
 end)
 
--- Exclude box
 local excludeLabel = Instance.new("TextLabel")
 excludeLabel.Size = UDim2.new(1, 0, 0, 16)
 excludeLabel.Position = UDim2.new(0, 0, 0, 240)
@@ -270,12 +264,11 @@ excludeBox.FocusLost:Connect(function()
 	saveSettings()
 end)
 
--- Aim Smoothness
 local smoothLabel = Instance.new("TextLabel")
 smoothLabel.Size = UDim2.new(1, 0, 0, 16)
 smoothLabel.Position = UDim2.new(0, 0, 0, 290)
 smoothLabel.BackgroundTransparency = 1
-smoothLabel.Text = "Aim Smoothness: 65%"
+smoothLabel.Text = "Aim Smoothness: 55%"
 smoothLabel.TextColor3 = Color3.fromRGB(200, 200, 200)
 smoothLabel.Font = Enum.Font.Code
 smoothLabel.TextSize = 12
@@ -302,12 +295,11 @@ local smoothFillCorner = Instance.new("UICorner")
 smoothFillCorner.CornerRadius = UDim.new(0, 6)
 smoothFillCorner.Parent = smoothFill
 
--- Humanize
 local delayLabel = Instance.new("TextLabel")
 delayLabel.Size = UDim2.new(1, 0, 0, 16)
 delayLabel.Position = UDim2.new(0, 0, 0, 335)
 delayLabel.BackgroundTransparency = 1
-delayLabel.Text = "Humanize: 55%"
+delayLabel.Text = "Humanize: 45%"
 delayLabel.TextColor3 = Color3.fromRGB(200, 200, 200)
 delayLabel.Font = Enum.Font.Code
 delayLabel.TextSize = 12
@@ -405,7 +397,6 @@ UserInputService.InputBegan:Connect(function(input, gp)
 	end
 end)
 
--- ==================== NAME HELPER ====================
 local function getDisplayName(plrOrName, isPlayer)
 	if isPlayer and typeof(plrOrName) == "Instance" then
 		return plrOrName.DisplayName or plrOrName.Name
@@ -417,7 +408,6 @@ local function getDisplayName(plrOrName, isPlayer)
 	return name
 end
 
--- ==================== LINE OF SIGHT ====================
 local rayParams = RaycastParams.new()
 rayParams.FilterType = Enum.RaycastFilterType.Blacklist
 
@@ -440,7 +430,7 @@ local function getAimPosition(char, head)
 	if Settings.AimPriority == "Head" then
 		return head.Position
 	elseif Settings.AimPriority == "Neck" then
-		return head.Position - Vector3.new(0, head.Size.Y * 0.55, 0)
+		return head.Position - Vector3.new(0, head.Size.Y * 0.5, 0)
 	elseif Settings.AimPriority == "Torso" then
 		if torso then return torso.Position end
 		if root then return root.Position end
@@ -457,7 +447,6 @@ local function getAimPosition(char, head)
 	return head.Position
 end
 
--- ==================== GUI HELPERS ====================
 local SkeletonLines = {}
 local Highlights = {}
 local NameLabels = {}
@@ -477,8 +466,9 @@ local function createNameLabel()
 	name.BackgroundTransparency = 1
 	name.TextColor3 = Color3.new(1, 1, 1)
 	name.Font = Enum.Font.Code
-	name.TextSize = 14
-	name.TextStrokeTransparency = 0.4
+	name.TextSize = 13
+	name.TextStrokeTransparency = 0.3
+	name.TextStrokeColor3 = Color3.new(0, 0, 0)
 	name.Visible = false
 	name.Parent = screenGui
 	return name
@@ -490,7 +480,7 @@ local function createCircle()
 	circle.BackgroundTransparency = 1
 	circle.Image = "rbxassetid://"
 	circle.ImageColor3 = OUTLINE_COLOR
-	circle.ImageTransparency = 0.6
+	circle.ImageTransparency = 0.7
 	circle.Visible = true
 	circle.Parent = screenGui
 	return circle
@@ -521,11 +511,16 @@ local function initSkeleton(key)
 end
 
 local function updateLine(line, from, to, color, thickness)
-	local distance = (to - from).Magnitude
+	local delta = to - from
+	local distance = delta.Magnitude
+	if distance < 1 or distance > 800 then
+		line.Visible = false
+		return
+	end
 	local midpoint = (from + to) / 2
 	line.Position = UDim2.new(0, midpoint.X, 0, midpoint.Y)
 	line.Size = UDim2.new(0, distance, 0, thickness or 2)
-	line.Rotation = math.deg(math.atan2(to.Y - from.Y, to.X - from.X))
+	line.Rotation = math.deg(math.atan2(delta.Y, delta.X))
 	line.BackgroundColor3 = color
 	line.Visible = true
 end
@@ -533,7 +528,7 @@ end
 local function updateSkeleton(key, char)
 	local lines = SkeletonLines[key]
 	if not lines then return end
-	if not char then
+	if not char or not char.Parent then
 		for _, line in pairs(lines) do line.Visible = false end
 		return
 	end
@@ -550,8 +545,8 @@ local function updateSkeleton(key, char)
 		if p1 and p2 then
 			local s1, vis1 = Camera:WorldToViewportPoint(p1.Position)
 			local s2, vis2 = Camera:WorldToViewportPoint(p2.Position)
-			if vis1 and vis2 then
-				updateLine(line, Vector2.new(s1.X, s1.Y), Vector2.new(s2.X, s2.Y), SKELETON_COLOR, 2)
+			if vis1 and vis2 and s1.Z > 0 and s2.Z > 0 then
+				updateLine(line, Vector2.new(s1.X, s1.Y), Vector2.new(s2.X, s2.Y), SKELETON_COLOR, 1.8)
 			else
 				line.Visible = false
 			end
@@ -565,7 +560,7 @@ local function ensureHighlight(key, char)
 	if not Highlights[key] then
 		local hl = Instance.new("Highlight")
 		hl.FillTransparency = 1
-		hl.OutlineTransparency = 0
+		hl.OutlineTransparency = 0.15
 		hl.OutlineColor = OUTLINE_COLOR
 		hl.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
 		hl.Parent = char
@@ -592,7 +587,7 @@ local function getHumanizedAim(basePos)
 		local mag = math.random() * (h.offsetMax - h.offsetMin) + h.offsetMin
 		currentOffset = Vector3.new(
 			(math.random() - 0.5) * mag,
-			(math.random() - 0.5) * mag * 0.4,
+			(math.random() - 0.5) * mag * 0.35,
 			(math.random() - 0.5) * mag
 		)
 		nextReaction = math.random() * (h.reactionMax - h.reactionMin) + h.reactionMin
@@ -600,7 +595,7 @@ local function getHumanizedAim(basePos)
 	end
 
 	if math.random() < h.inconsistency then
-		return basePos + currentOffset * 2.3
+		return basePos + currentOffset * 1.6
 	end
 	return basePos + currentOffset
 end
@@ -613,17 +608,16 @@ local function fireTrigger()
 	pcall(function()
 		if mouse1press then
 			mouse1press()
-			task.wait(0.02)
+			task.wait(0.015)
 			mouse1release()
 		else
 			Mouse.Button1Down:Fire()
-			task.wait(0.02)
+			task.wait(0.015)
 			Mouse.Button1Up:Fire()
 		end
 	end)
 end
 
--- ==================== MAIN LOOP ====================
 RunService.RenderStepped:Connect(function()
 	local viewportSize = Camera.ViewportSize
 	local center = Vector2.new(viewportSize.X / 2, viewportSize.Y / 2)
@@ -685,7 +679,7 @@ RunService.RenderStepped:Connect(function()
 		end
 
 		local headScreen, headVisible = Camera:WorldToViewportPoint(head.Position)
-		if not headVisible then
+		if not headVisible or headScreen.Z <= 0 then
 			hideHighlight(key)
 			if Settings.ESPEnabled then updateSkeleton(key, char) end
 			if NameLabels[key] then NameLabels[key].Visible = false end
@@ -701,7 +695,7 @@ RunService.RenderStepped:Connect(function()
 				closestDist = distToMouse
 				closestAimPos = aimPos
 			end
-			if distToMouse < 45 then
+			if distToMouse < 40 then
 				triggerTarget = true
 			end
 		end
@@ -716,7 +710,7 @@ RunService.RenderStepped:Connect(function()
 			end
 			local nameLabel = NameLabels[key]
 			nameLabel.Text = getDisplayName(target.isPlayer and target.key or rawName, target.isPlayer)
-			nameLabel.Position = UDim2.new(0, headScreen.X, 0, headScreen.Y - 25)
+			nameLabel.Position = UDim2.new(0, headScreen.X, 0, headScreen.Y - 20)
 			nameLabel.Visible = true
 		else
 			hideHighlight(key)
@@ -725,11 +719,10 @@ RunService.RenderStepped:Connect(function()
 		end
 	end
 
-	-- Aimbot
 	if Settings.AimbotEnabled and HoldingRMB and closestAimPos then
 		local humanAim = getHumanizedAim(closestAimPos)
 		local targetCF = CFrame.new(Camera.CFrame.Position, humanAim)
-		local lerpAmount = math.clamp(1 - Settings.AimSmoothness * 0.92, 0.04, 1)
+		local lerpAmount = math.clamp(1 - Settings.AimSmoothness * 0.85, 0.08, 1)
 		Camera.CFrame = Camera.CFrame:Lerp(targetCF, lerpAmount)
 
 		if not Beam then
@@ -739,10 +732,10 @@ RunService.RenderStepped:Connect(function()
 			Beam.Attachment0 = Att0
 			Beam.Attachment1 = Att1
 			Beam.Color = ColorSequence.new(OUTLINE_COLOR)
-			Beam.Width0 = 0.2
-			Beam.Width1 = 0.2
+			Beam.Width0 = 0.15
+			Beam.Width1 = 0.15
 			Beam.FaceCamera = true
-			Beam.Transparency = NumberSequence.new(0.3)
+			Beam.Transparency = NumberSequence.new(0.4)
 			Beam.LightEmission = 1
 			Beam.Parent = workspace.Terrain
 		end
@@ -757,13 +750,11 @@ RunService.RenderStepped:Connect(function()
 		end
 	end
 
-	-- Triggerbot
 	if Settings.TriggerbotEnabled and triggerTarget then
 		fireTrigger()
 	end
 end)
 
--- ==================== INPUT ====================
 UserInputService.InputBegan:Connect(function(input, gp)
 	if gp then return end
 	if input.UserInputType == Enum.UserInputType.MouseButton2 then
@@ -776,6 +767,5 @@ UserInputService.InputEnded:Connect(function(input)
 	end
 end)
 
-print("🚀 SETTINGS SAVE/LOAD ENABLED")
+print("🚀 ESP FIXED + CLEANER AIM LOCK")
 print("Press Right Shift to open/close the menu")
-print("All settings auto-save to aimbot_settings.json")
