@@ -1,0 +1,550 @@
+--[[
+	WARNING: Heads up! This script has not been verified by ScriptBlox. Use at your own risk!
+]]
+--[[
+    SKELETON + FULL MODEL OUTLINE + AIMBOT + TRIGGERBOT + HUMANIZE MENU
+    → Display names
+    → Even stronger humanization
+    → Full menu (Right Shift): ESP / Aimbot / Triggerbot / Humanize
+    → LOS check + head peeking
+]]
+local Players          = game:GetService("Players")
+local RunService       = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+local LocalPlayer      = Players.LocalPlayer
+local Camera           = workspace.CurrentCamera
+local Mouse            = LocalPlayer:GetMouse()
+
+local HoldingRMB = false
+local Beam, Att0, Att1 = nil, nil, nil
+local FOV_RADIUS = 350
+
+local OUTLINE_COLOR = Color3.fromRGB(255, 60, 60)
+local SKELETON_COLOR = Color3.fromRGB(255, 255, 255)
+
+-- Features
+local ESPEnabled = true
+local AimbotEnabled = true
+local TriggerbotEnabled = false
+local HumanizeLevel = 0.55
+local UIVisible = false
+
+-- Even stronger humanization
+local function getHumanizeValues()
+	return {
+		reactionMin = 0.025 + HumanizeLevel * 0.35,
+		reactionMax = 0.08 + HumanizeLevel * 0.65,
+		offsetMin = 0.06 + HumanizeLevel * 0.7,
+		offsetMax = 0.22 + HumanizeLevel * 2.0,
+		inconsistency = 0.1 + HumanizeLevel * 0.8,
+		smoothness = 0.2 + HumanizeLevel * 0.75,
+	}
+end
+
+-- Excluded usernames
+local ExcludedUsernames = {
+	["cryingwitness"] = true,
+	["swaggyboyjayyy"] = true,
+}
+
+-- ScreenGui
+local screenGui = Instance.new("ScreenGui")
+screenGui.Name = "ESPGui"
+screenGui.ResetOnSpawn = false
+screenGui.IgnoreGuiInset = true
+screenGui.DisplayOrder = 999999
+screenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+screenGui.Parent = game:GetService("CoreGui")
+
+-- ==================== FULL MENU (Right Shift) ====================
+local uiFrame = Instance.new("Frame")
+uiFrame.Size = UDim2.new(0, 280, 0, 220)
+uiFrame.Position = UDim2.new(0.5, -140, 0.5, -110)
+uiFrame.BackgroundColor3 = Color3.fromRGB(15, 15, 15)
+uiFrame.BorderSizePixel = 0
+uiFrame.Visible = false
+uiFrame.Active = true
+uiFrame.Draggable = true
+uiFrame.Parent = screenGui
+
+local uiCorner = Instance.new("UICorner")
+uiCorner.CornerRadius = UDim.new(0, 8)
+uiCorner.Parent = uiFrame
+
+local title = Instance.new("TextLabel")
+title.Size = UDim2.new(1, 0, 0, 30)
+title.BackgroundTransparency = 1
+title.Text = "Cheat Menu"
+title.TextColor3 = Color3.new(1, 1, 1)
+title.Font = Enum.Font.GothamBold
+title.TextSize = 16
+title.Parent = uiFrame
+
+local function createToggle(name, yPos, default, callback)
+	local btn = Instance.new("TextButton")
+	btn.Size = UDim2.new(0.9, 0, 0, 28)
+	btn.Position = UDim2.new(0.05, 0, 0, yPos)
+	btn.BackgroundColor3 = default and Color3.fromRGB(50, 160, 80) or Color3.fromRGB(60, 60, 60)
+	btn.Text = name .. ": " .. (default and "ON" or "OFF")
+	btn.TextColor3 = Color3.new(1, 1, 1)
+	btn.Font = Enum.Font.Gotham
+	btn.TextSize = 14
+	btn.Parent = uiFrame
+
+	local corner = Instance.new("UICorner")
+	corner.CornerRadius = UDim.new(0, 6)
+	corner.Parent = btn
+
+	btn.MouseButton1Click:Connect(function()
+		default = not default
+		btn.BackgroundColor3 = default and Color3.fromRGB(50, 160, 80) or Color3.fromRGB(60, 60, 60)
+		btn.Text = name .. ": " .. (default and "ON" or "OFF")
+		callback(default)
+	end)
+	return btn
+end
+
+createToggle("ESP", 40, ESPEnabled, function(v) ESPEnabled = v end)
+createToggle("Aimbot", 75, AimbotEnabled, function(v) AimbotEnabled = v end)
+createToggle("Triggerbot", 110, TriggerbotEnabled, function(v) TriggerbotEnabled = v end)
+
+local delayLabel = Instance.new("TextLabel")
+delayLabel.Size = UDim2.new(1, 0, 0, 18)
+delayLabel.Position = UDim2.new(0, 0, 0, 145)
+delayLabel.BackgroundTransparency = 1
+delayLabel.Text = "Humanize: 55%"
+delayLabel.TextColor3 = Color3.fromRGB(200, 200, 200)
+delayLabel.Font = Enum.Font.Code
+delayLabel.TextSize = 13
+delayLabel.Parent = uiFrame
+
+local barBG = Instance.new("Frame")
+barBG.Size = UDim2.new(0.9, 0, 0, 16)
+barBG.Position = UDim2.new(0.05, 0, 0, 168)
+barBG.BackgroundColor3 = Color3.fromRGB(35, 35, 35)
+barBG.BorderSizePixel = 0
+barBG.Parent = uiFrame
+
+local barCorner = Instance.new("UICorner")
+barCorner.CornerRadius = UDim.new(0, 6)
+barCorner.Parent = barBG
+
+local barFill = Instance.new("Frame")
+barFill.Size = UDim2.new(HumanizeLevel, 0, 1, 0)
+barFill.BackgroundColor3 = Color3.fromRGB(70, 190, 110)
+barFill.BorderSizePixel = 0
+barFill.Parent = barBG
+
+local fillCorner = Instance.new("UICorner")
+fillCorner.CornerRadius = UDim.new(0, 6)
+fillCorner.Parent = barFill
+
+local hint = Instance.new("TextLabel")
+hint.Size = UDim2.new(1, 0, 0, 16)
+hint.Position = UDim2.new(0, 0, 1, -20)
+hint.BackgroundTransparency = 1
+hint.Text = "Drag bar | Right Shift to close"
+hint.TextColor3 = Color3.fromRGB(120, 120, 120)
+hint.Font = Enum.Font.Code
+hint.TextSize = 11
+hint.Parent = uiFrame
+
+local function updateHumanizeUI()
+	delayLabel.Text = string.format("Humanize: %d%%", math.floor(HumanizeLevel * 100))
+	barFill.Size = UDim2.new(HumanizeLevel, 0, 1, 0)
+	local g = 1 - HumanizeLevel
+	barFill.BackgroundColor3 = Color3.fromRGB(255 * g, 180 * (1 - g) + 60, 70)
+end
+updateHumanizeUI()
+
+local dragging = false
+barBG.InputBegan:Connect(function(input)
+	if input.UserInputType == Enum.UserInputType.MouseButton1 then
+		dragging = true
+	end
+end)
+UserInputService.InputEnded:Connect(function(input)
+	if input.UserInputType == Enum.UserInputType.MouseButton1 then
+		dragging = false
+	end
+end)
+RunService.RenderStepped:Connect(function()
+	if dragging and UIVisible then
+		local mouseX = Mouse.X
+		local barPos = barBG.AbsolutePosition.X
+		local barSize = barBG.AbsoluteSize.X
+		local percent = math.clamp((mouseX - barPos) / barSize, 0, 1)
+		HumanizeLevel = percent
+		updateHumanizeUI()
+	end
+end)
+
+UserInputService.InputBegan:Connect(function(input, gp)
+	if input.KeyCode == Enum.KeyCode.RightShift then
+		UIVisible = not UIVisible
+		uiFrame.Visible = UIVisible
+	end
+end)
+
+-- ==================== NAME HELPER (Display Name) ====================
+local function getDisplayName(plrOrName, isPlayer)
+	if isPlayer and typeof(plrOrName) == "Instance" then
+		return plrOrName.DisplayName or plrOrName.Name
+	end
+	local name = typeof(plrOrName) == "string" and plrOrName or plrOrName.Name
+	if string.sub(name, 1, 4) == "Bot_" then
+		return string.sub(name, 5)
+	end
+	return name
+end
+
+-- ==================== LINE OF SIGHT ====================
+local rayParams = RaycastParams.new()
+rayParams.FilterType = Enum.RaycastFilterType.Blacklist
+
+local function hasClearLOS(fromPos, toPos, ignoreChar)
+	local direction = toPos - fromPos
+	local result = workspace:Raycast(fromPos, direction, rayParams)
+	if not result then return true end
+	if ignoreChar and result.Instance:IsDescendantOf(ignoreChar) then
+		return true
+	end
+	return false
+end
+
+-- ==================== GUI HELPERS ====================
+local SkeletonLines = {}
+local Highlights = {}
+local NameLabels = {}
+
+local function createLine()
+	local line = Instance.new("Frame")
+	line.BorderSizePixel = 0
+	line.BackgroundColor3 = SKELETON_COLOR
+	line.AnchorPoint = Vector2.new(0.5, 0.5)
+	line.Visible = false
+	line.Parent = screenGui
+	return line
+end
+
+local function createNameLabel()
+	local name = Instance.new("TextLabel")
+	name.BackgroundTransparency = 1
+	name.TextColor3 = Color3.new(1, 1, 1)
+	name.Font = Enum.Font.Code
+	name.TextSize = 14
+	name.TextStrokeTransparency = 0.4
+	name.Visible = false
+	name.Parent = screenGui
+	return name
+end
+
+-- FOV Circle
+local function createCircle()
+	local circle = Instance.new("ImageLabel")
+	circle.Size = UDim2.new(0, FOV_RADIUS * 2, 0, FOV_RADIUS * 2)
+	circle.BackgroundTransparency = 1
+	circle.Image = "rbxassetid://"
+	circle.ImageColor3 = OUTLINE_COLOR
+	circle.ImageTransparency = 0.6
+	circle.Visible = true
+	circle.Parent = screenGui
+	return circle
+end
+local FOVCircle = createCircle()
+
+-- Skeleton
+local SkeletonConnections = {
+	R15 = {
+		{"Head","UpperTorso"}, {"UpperTorso","LowerTorso"},
+		{"LowerTorso","LeftUpperLeg"}, {"LeftUpperLeg","LeftLowerLeg"},
+		{"LowerTorso","RightUpperLeg"}, {"RightUpperLeg","RightLowerLeg"},
+		{"UpperTorso","LeftUpperArm"}, {"LeftUpperArm","LeftLowerArm"}, {"LeftLowerArm","LeftHand"},
+		{"UpperTorso","RightUpperArm"}, {"RightUpperArm","RightLowerArm"}, {"RightLowerArm","RightHand"}
+	},
+	R6 = {
+		{"Head","Torso"},
+		{"Torso","Left Arm"}, {"Torso","Right Arm"},
+		{"Torso","Left Leg"}, {"Torso","Right Leg"}
+	}
+}
+
+local function initSkeleton(key)
+	if SkeletonLines[key] then return end
+	SkeletonLines[key] = {}
+	for i = 1, #SkeletonConnections.R15 do
+		SkeletonLines[key][i] = createLine()
+	end
+end
+
+local function updateLine(line, from, to, color, thickness)
+	local distance = (to - from).Magnitude
+	local midpoint = (from + to) / 2
+	line.Position = UDim2.new(0, midpoint.X, 0, midpoint.Y)
+	line.Size = UDim2.new(0, distance, 0, thickness or 2)
+	line.Rotation = math.deg(math.atan2(to.Y - from.Y, to.X - from.X))
+	line.BackgroundColor3 = color
+	line.Visible = true
+end
+
+local function updateSkeleton(key, char)
+	local lines = SkeletonLines[key]
+	if not lines then return end
+	if not char then
+		for _, line in pairs(lines) do line.Visible = false end
+		return
+	end
+	local hum = char:FindFirstChildOfClass("Humanoid")
+	if not hum then
+		for _, line in pairs(lines) do line.Visible = false end
+		return
+	end
+	local conns = (hum.RigType == Enum.HumanoidRigType.R15) and SkeletonConnections.R15 or SkeletonConnections.R6
+	for i, conn in ipairs(conns) do
+		local line = lines[i]
+		local p1 = char:FindFirstChild(conn[1])
+		local p2 = char:FindFirstChild(conn[2])
+		if p1 and p2 then
+			local s1, vis1 = Camera:WorldToViewportPoint(p1.Position)
+			local s2, vis2 = Camera:WorldToViewportPoint(p2.Position)
+			if vis1 and vis2 then
+				updateLine(line, Vector2.new(s1.X, s1.Y), Vector2.new(s2.X, s2.Y), SKELETON_COLOR, 2)
+			else
+				line.Visible = false
+			end
+		else
+			line.Visible = false
+		end
+	end
+end
+
+local function ensureHighlight(key, char)
+	if not Highlights[key] then
+		local hl = Instance.new("Highlight")
+		hl.FillTransparency = 1
+		hl.OutlineTransparency = 0
+		hl.OutlineColor = OUTLINE_COLOR
+		hl.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+		hl.Parent = char
+		Highlights[key] = hl
+	end
+	Highlights[key].Adornee = char
+	Highlights[key].Enabled = true
+end
+
+local function hideHighlight(key)
+	if Highlights[key] then
+		Highlights[key].Enabled = false
+	end
+end
+
+-- Humanizing state
+local lastAimTime = 0
+local currentOffset = Vector3.new()
+local nextReaction = 0
+
+local function getHumanizedAim(basePos)
+	local h = getHumanizeValues()
+	local now = tick()
+	if now - lastAimTime > nextReaction then
+		local mag = math.random() * (h.offsetMax - h.offsetMin) + h.offsetMin
+		currentOffset = Vector3.new(
+			(math.random() - 0.5) * mag,
+			(math.random() - 0.5) * mag * 0.4,
+			(math.random() - 0.5) * mag
+		)
+		nextReaction = math.random() * (h.reactionMax - h.reactionMin) + h.reactionMin
+		lastAimTime = now
+	end
+
+	if math.random() < h.inconsistency then
+		return basePos + currentOffset * 2.3
+	end
+	return basePos + currentOffset
+end
+
+-- Triggerbot helpers
+local lastTrigger = 0
+local function fireTrigger()
+	local now = tick()
+	if now - lastTrigger < 0.08 then return end
+	lastTrigger = now
+	pcall(function()
+		if mouse1press then
+			mouse1press()
+			task.wait(0.03)
+			mouse1release()
+		else
+			Mouse.Button1Down:Fire()
+			task.wait(0.03)
+			Mouse.Button1Up:Fire()
+		end
+	end)
+end
+
+-- ==================== MAIN LOOP ====================
+RunService.RenderStepped:Connect(function()
+	local viewportSize = Camera.ViewportSize
+	local center = Vector2.new(viewportSize.X / 2, viewportSize.Y / 2)
+	local mousePos = Vector2.new(Mouse.X, Mouse.Y)
+	local camPos = Camera.CFrame.Position
+
+	if LocalPlayer.Character then
+		rayParams.FilterDescendantsInstances = {LocalPlayer.Character}
+	end
+
+	FOVCircle.Visible = ESPEnabled
+	if ESPEnabled then
+		FOVCircle.Position = UDim2.new(0, center.X - FOV_RADIUS, 0, center.Y - FOV_RADIUS)
+	end
+
+	local closestAimPos = nil
+	local closestDist = FOV_RADIUS
+	local triggerTarget = false
+
+	local targets = {}
+
+	for _, plr in ipairs(Players:GetPlayers()) do
+		if plr ~= LocalPlayer and plr.Character then
+			table.insert(targets, {char = plr.Character, name = plr.Name, display = plr.DisplayName, key = plr, isPlayer = true})
+		end
+	end
+
+	for _, obj in ipairs(workspace:GetChildren()) do
+		if obj:IsA("Model") and obj:FindFirstChildOfClass("Humanoid") and obj:FindFirstChild("Head") and obj:FindFirstChild("HumanoidRootPart") then
+			local isPlayer = false
+			for _, plr in ipairs(Players:GetPlayers()) do
+				if plr.Character == obj then isPlayer = true break end
+			end
+			if not isPlayer then
+				table.insert(targets, {char = obj, name = obj.Name, display = obj.Name, key = obj, isPlayer = false})
+			end
+		end
+	end
+
+	for _, target in ipairs(targets) do
+		local char = target.char
+		local rawName = target.name
+		local key = target.key
+
+		if ExcludedUsernames[string.lower(rawName)] then
+			hideHighlight(key)
+			for _, line in pairs(SkeletonLines[key] or {}) do line.Visible = false end
+			if NameLabels[key] then NameLabels[key].Visible = false end
+			continue
+		end
+
+		local hum = char:FindFirstChildOfClass("Humanoid")
+		local head = char:FindFirstChild("Head")
+		if not (hum and head and hum.Health > 0) then
+			hideHighlight(key)
+			if ESPEnabled then updateSkeleton(key, char) end
+			if NameLabels[key] then NameLabels[key].Visible = false end
+			continue
+		end
+
+		local headScreen, headVisible = Camera:WorldToViewportPoint(head.Position)
+		if not headVisible then
+			hideHighlight(key)
+			if ESPEnabled then updateSkeleton(key, char) end
+			if NameLabels[key] then NameLabels[key].Visible = false end
+			continue
+		end
+
+		local neckPos = head.Position - Vector3.new(0, head.Size.Y * 0.55, 0)
+		local headPos = head.Position
+
+		local neckClear = hasClearLOS(camPos, neckPos, char)
+		local headClear = hasClearLOS(camPos, headPos, char)
+
+		local aimPos = nil
+		if neckClear then
+			aimPos = neckPos
+		elseif headClear then
+			aimPos = headPos
+		end
+
+		if aimPos then
+			local distToMouse = (Vector2.new(headScreen.X, headScreen.Y) - mousePos).Magnitude
+			if distToMouse < closestDist then
+				closestDist = distToMouse
+				closestAimPos = aimPos
+			end
+			-- Triggerbot: if crosshair is very close to the target
+			if distToMouse < 40 then
+				triggerTarget = true
+			end
+		end
+
+		if ESPEnabled then
+			ensureHighlight(key, char)
+			initSkeleton(key)
+			updateSkeleton(key, char)
+
+			if not NameLabels[key] then
+				NameLabels[key] = createNameLabel()
+			end
+			local nameLabel = NameLabels[key]
+			nameLabel.Text = getDisplayName(target.isPlayer and target.key or rawName, target.isPlayer)
+			nameLabel.Position = UDim2.new(0, headScreen.X, 0, headScreen.Y - 25)
+			nameLabel.Visible = true
+		else
+			hideHighlight(key)
+			for _, line in pairs(SkeletonLines[key] or {}) do line.Visible = false end
+			if NameLabels[key] then NameLabels[key].Visible = false end
+		end
+	end
+
+	-- Aimbot
+	if AimbotEnabled and HoldingRMB and closestAimPos then
+		local h = getHumanizeValues()
+		local humanAim = getHumanizedAim(closestAimPos)
+		local targetCF = CFrame.new(Camera.CFrame.Position, humanAim)
+		Camera.CFrame = Camera.CFrame:Lerp(targetCF, 1 - h.smoothness * 0.06)
+
+		if not Beam then
+			Beam = Instance.new("Beam")
+			Att0 = Instance.new("Attachment", workspace.Terrain)
+			Att1 = Instance.new("Attachment", workspace.Terrain)
+			Beam.Attachment0 = Att0
+			Beam.Attachment1 = Att1
+			Beam.Color = ColorSequence.new(OUTLINE_COLOR)
+			Beam.Width0 = 0.2
+			Beam.Width1 = 0.2
+			Beam.FaceCamera = true
+			Beam.Transparency = NumberSequence.new(0.3)
+			Beam.LightEmission = 1
+			Beam.Parent = workspace.Terrain
+		end
+		Att0.WorldPosition = Camera.CFrame.Position
+		Att1.WorldPosition = humanAim
+	else
+		if Beam then
+			Beam:Destroy()
+			Att0:Destroy()
+			Att1:Destroy()
+			Beam, Att0, Att1 = nil, nil, nil
+		end
+	end
+
+	-- Triggerbot
+	if TriggerbotEnabled and triggerTarget then
+		fireTrigger()
+	end
+end)
+
+-- ==================== INPUT ====================
+UserInputService.InputBegan:Connect(function(input, gp)
+	if gp then return end
+	if input.UserInputType == Enum.UserInputType.MouseButton2 then
+		HoldingRMB = true
+	end
+end)
+UserInputService.InputEnded:Connect(function(input)
+	if input.UserInputType == Enum.UserInputType.MouseButton2 then
+		HoldingRMB = false
+	end
+end)
+
+print("🚀 FULL MENU + DISPLAY NAMES + STRONGER HUMANIZE LOADED")
+print("Press Right Shift to open/close the menu")
