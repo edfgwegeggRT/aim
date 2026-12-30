@@ -3,11 +3,9 @@
 ]]
 --[[
     SKELETON + FULL MODEL OUTLINE + AIMBOT + TRIGGERBOT + HUMANIZE MENU
-    → Display names
-    → Type-in exclude usernames (menu)
-    → Permanent exclude: beenbeams
-    → Even stronger humanization
-    → Full menu (Right Shift)
+    → Smoothness slider for aimbot (no more hard snap)
+    → Continuous triggerbot with set delay
+    → Type-in exclude + permanent beenbeams
 ]]
 local Players          = game:GetService("Players")
 local RunService       = game:GetService("RunService")
@@ -28,26 +26,22 @@ local ESPEnabled = true
 local AimbotEnabled = true
 local TriggerbotEnabled = false
 local HumanizeLevel = 0.55
+local AimSmoothness = 0.65 -- 0 = snap, 1 = very smooth
+local TriggerDelay = 0.08
 local UIVisible = false
 
--- Permanent hard excludes (always ignored)
+-- Permanent hard excludes
 local PermanentExcludes = {
 	["beenbeams"] = true,
 }
 
--- Dynamic excludes from text box
 local ExcludedUsernames = {}
 
 local function rebuildExcludes(text)
 	ExcludedUsernames = {}
-	for _, name in ipairs(PermanentExcludes) do
-		ExcludedUsernames[name] = true
-	end
-	-- also add permanent by key
 	for name, _ in pairs(PermanentExcludes) do
 		ExcludedUsernames[name] = true
 	end
-
 	if text and text ~= "" then
 		for name in string.gmatch(text, "[^,]+") do
 			name = string.lower(string.gsub(name, "%s+", ""))
@@ -57,11 +51,8 @@ local function rebuildExcludes(text)
 		end
 	end
 end
-
--- Initial
 rebuildExcludes("")
 
--- Even stronger humanization
 local function getHumanizeValues()
 	return {
 		reactionMin = 0.025 + HumanizeLevel * 0.35,
@@ -84,8 +75,8 @@ screenGui.Parent = game:GetService("CoreGui")
 
 -- ==================== FULL MENU (Right Shift) ====================
 local uiFrame = Instance.new("Frame")
-uiFrame.Size = UDim2.new(0, 280, 0, 280)
-uiFrame.Position = UDim2.new(0.5, -140, 0.5, -140)
+uiFrame.Size = UDim2.new(0, 280, 0, 380)
+uiFrame.Position = UDim2.new(0.5, -140, 0.5, -190)
 uiFrame.BackgroundColor3 = Color3.fromRGB(15, 15, 15)
 uiFrame.BorderSizePixel = 0
 uiFrame.Visible = false
@@ -134,10 +125,45 @@ createToggle("ESP", 40, ESPEnabled, function(v) ESPEnabled = v end)
 createToggle("Aimbot", 75, AimbotEnabled, function(v) AimbotEnabled = v end)
 createToggle("Triggerbot", 110, TriggerbotEnabled, function(v) TriggerbotEnabled = v end)
 
--- Exclude text box
+-- Trigger delay
+local delayTriggerLabel = Instance.new("TextLabel")
+delayTriggerLabel.Size = UDim2.new(1, 0, 0, 16)
+delayTriggerLabel.Position = UDim2.new(0, 0, 0, 145)
+delayTriggerLabel.BackgroundTransparency = 1
+delayTriggerLabel.Text = "Trigger Delay (s):"
+delayTriggerLabel.TextColor3 = Color3.fromRGB(200, 200, 200)
+delayTriggerLabel.Font = Enum.Font.Code
+delayTriggerLabel.TextSize = 12
+delayTriggerLabel.Parent = uiFrame
+
+local triggerDelayBox = Instance.new("TextBox")
+triggerDelayBox.Size = UDim2.new(0.9, 0, 0, 22)
+triggerDelayBox.Position = UDim2.new(0.05, 0, 0, 162)
+triggerDelayBox.BackgroundColor3 = Color3.fromRGB(30, 30, 30)
+triggerDelayBox.TextColor3 = Color3.new(1, 1, 1)
+triggerDelayBox.Text = tostring(TriggerDelay)
+triggerDelayBox.Font = Enum.Font.Code
+triggerDelayBox.TextSize = 13
+triggerDelayBox.ClearTextOnFocus = false
+triggerDelayBox.Parent = uiFrame
+
+local tdCorner = Instance.new("UICorner")
+tdCorner.CornerRadius = UDim.new(0, 4)
+tdCorner.Parent = triggerDelayBox
+
+triggerDelayBox.FocusLost:Connect(function()
+	local num = tonumber(triggerDelayBox.Text)
+	if num and num > 0 then
+		TriggerDelay = num
+	else
+		triggerDelayBox.Text = tostring(TriggerDelay)
+	end
+end)
+
+-- Exclude box
 local excludeLabel = Instance.new("TextLabel")
 excludeLabel.Size = UDim2.new(1, 0, 0, 16)
-excludeLabel.Position = UDim2.new(0, 0, 0, 145)
+excludeLabel.Position = UDim2.new(0, 0, 0, 190)
 excludeLabel.BackgroundTransparency = 1
 excludeLabel.Text = "Exclude (comma separated):"
 excludeLabel.TextColor3 = Color3.fromRGB(200, 200, 200)
@@ -147,7 +173,7 @@ excludeLabel.Parent = uiFrame
 
 local excludeBox = Instance.new("TextBox")
 excludeBox.Size = UDim2.new(0.9, 0, 0, 24)
-excludeBox.Position = UDim2.new(0.05, 0, 0, 162)
+excludeBox.Position = UDim2.new(0.05, 0, 0, 207)
 excludeBox.BackgroundColor3 = Color3.fromRGB(30, 30, 30)
 excludeBox.TextColor3 = Color3.new(1, 1, 1)
 excludeBox.PlaceholderText = "user1, user2, user3"
@@ -165,19 +191,52 @@ excludeBox.FocusLost:Connect(function()
 	rebuildExcludes(excludeBox.Text)
 end)
 
+-- Aim Smoothness
+local smoothLabel = Instance.new("TextLabel")
+smoothLabel.Size = UDim2.new(1, 0, 0, 16)
+smoothLabel.Position = UDim2.new(0, 0, 0, 240)
+smoothLabel.BackgroundTransparency = 1
+smoothLabel.Text = "Aim Smoothness: 65%"
+smoothLabel.TextColor3 = Color3.fromRGB(200, 200, 200)
+smoothLabel.Font = Enum.Font.Code
+smoothLabel.TextSize = 12
+smoothLabel.Parent = uiFrame
+
+local smoothBarBG = Instance.new("Frame")
+smoothBarBG.Size = UDim2.new(0.9, 0, 0, 16)
+smoothBarBG.Position = UDim2.new(0.05, 0, 0, 258)
+smoothBarBG.BackgroundColor3 = Color3.fromRGB(35, 35, 35)
+smoothBarBG.BorderSizePixel = 0
+smoothBarBG.Parent = uiFrame
+
+local smoothCorner = Instance.new("UICorner")
+smoothCorner.CornerRadius = UDim.new(0, 6)
+smoothCorner.Parent = smoothBarBG
+
+local smoothFill = Instance.new("Frame")
+smoothFill.Size = UDim2.new(AimSmoothness, 0, 1, 0)
+smoothFill.BackgroundColor3 = Color3.fromRGB(80, 140, 220)
+smoothFill.BorderSizePixel = 0
+smoothFill.Parent = smoothBarBG
+
+local smoothFillCorner = Instance.new("UICorner")
+smoothFillCorner.CornerRadius = UDim.new(0, 6)
+smoothFillCorner.Parent = smoothFill
+
+-- Humanize
 local delayLabel = Instance.new("TextLabel")
-delayLabel.Size = UDim2.new(1, 0, 0, 18)
-delayLabel.Position = UDim2.new(0, 0, 0, 195)
+delayLabel.Size = UDim2.new(1, 0, 0, 16)
+delayLabel.Position = UDim2.new(0, 0, 0, 285)
 delayLabel.BackgroundTransparency = 1
 delayLabel.Text = "Humanize: 55%"
 delayLabel.TextColor3 = Color3.fromRGB(200, 200, 200)
 delayLabel.Font = Enum.Font.Code
-delayLabel.TextSize = 13
+delayLabel.TextSize = 12
 delayLabel.Parent = uiFrame
 
 local barBG = Instance.new("Frame")
 barBG.Size = UDim2.new(0.9, 0, 0, 16)
-barBG.Position = UDim2.new(0.05, 0, 0, 218)
+barBG.Position = UDim2.new(0.05, 0, 0, 303)
 barBG.BackgroundColor3 = Color3.fromRGB(35, 35, 35)
 barBG.BorderSizePixel = 0
 barBG.Parent = uiFrame
@@ -200,11 +259,16 @@ local hint = Instance.new("TextLabel")
 hint.Size = UDim2.new(1, 0, 0, 16)
 hint.Position = UDim2.new(0, 0, 1, -20)
 hint.BackgroundTransparency = 1
-hint.Text = "Drag bar | Right Shift to close"
+hint.Text = "Drag bars | Right Shift to close"
 hint.TextColor3 = Color3.fromRGB(120, 120, 120)
 hint.Font = Enum.Font.Code
 hint.TextSize = 11
 hint.Parent = uiFrame
+
+local function updateSmoothUI()
+	smoothLabel.Text = string.format("Aim Smoothness: %d%%", math.floor(AimSmoothness * 100))
+	smoothFill.Size = UDim2.new(AimSmoothness, 0, 1, 0)
+end
 
 local function updateHumanizeUI()
 	delayLabel.Text = string.format("Humanize: %d%%", math.floor(HumanizeLevel * 100))
@@ -212,27 +276,45 @@ local function updateHumanizeUI()
 	local g = 1 - HumanizeLevel
 	barFill.BackgroundColor3 = Color3.fromRGB(255 * g, 180 * (1 - g) + 60, 70)
 end
+updateSmoothUI()
 updateHumanizeUI()
 
-local dragging = false
+local draggingSmooth = false
+local draggingHuman = false
+
+smoothBarBG.InputBegan:Connect(function(input)
+	if input.UserInputType == Enum.UserInputType.MouseButton1 then
+		draggingSmooth = true
+	end
+end)
 barBG.InputBegan:Connect(function(input)
 	if input.UserInputType == Enum.UserInputType.MouseButton1 then
-		dragging = true
+		draggingHuman = true
 	end
 end)
 UserInputService.InputEnded:Connect(function(input)
 	if input.UserInputType == Enum.UserInputType.MouseButton1 then
-		dragging = false
+		draggingSmooth = false
+		draggingHuman = false
 	end
 end)
 RunService.RenderStepped:Connect(function()
-	if dragging and UIVisible then
+	if UIVisible then
 		local mouseX = Mouse.X
-		local barPos = barBG.AbsolutePosition.X
-		local barSize = barBG.AbsoluteSize.X
-		local percent = math.clamp((mouseX - barPos) / barSize, 0, 1)
-		HumanizeLevel = percent
-		updateHumanizeUI()
+		if draggingSmooth then
+			local barPos = smoothBarBG.AbsolutePosition.X
+			local barSize = smoothBarBG.AbsoluteSize.X
+			local percent = math.clamp((mouseX - barPos) / barSize, 0, 1)
+			AimSmoothness = percent
+			updateSmoothUI()
+		end
+		if draggingHuman then
+			local barPos = barBG.AbsolutePosition.X
+			local barSize = barBG.AbsoluteSize.X
+			local percent = math.clamp((mouseX - barPos) / barSize, 0, 1)
+			HumanizeLevel = percent
+			updateHumanizeUI()
+		end
 	end
 end)
 
@@ -243,7 +325,7 @@ UserInputService.InputBegan:Connect(function(input, gp)
 	end
 end)
 
--- ==================== NAME HELPER (Display Name) ====================
+-- ==================== NAME HELPER ====================
 local function getDisplayName(plrOrName, isPlayer)
 	if isPlayer and typeof(plrOrName) == "Instance" then
 		return plrOrName.DisplayName or plrOrName.Name
@@ -296,7 +378,6 @@ local function createNameLabel()
 	return name
 end
 
--- FOV Circle
 local function createCircle()
 	local circle = Instance.new("ImageLabel")
 	circle.Size = UDim2.new(0, FOV_RADIUS * 2, 0, FOV_RADIUS * 2)
@@ -310,7 +391,6 @@ local function createCircle()
 end
 local FOVCircle = createCircle()
 
--- Skeleton
 local SkeletonConnections = {
 	R15 = {
 		{"Head","UpperTorso"}, {"UpperTorso","LowerTorso"},
@@ -395,7 +475,6 @@ local function hideHighlight(key)
 	end
 end
 
--- Humanizing state
 local lastAimTime = 0
 local currentOffset = Vector3.new()
 local nextReaction = 0
@@ -420,20 +499,19 @@ local function getHumanizedAim(basePos)
 	return basePos + currentOffset
 end
 
--- Triggerbot helpers
 local lastTrigger = 0
 local function fireTrigger()
 	local now = tick()
-	if now - lastTrigger < 0.08 then return end
+	if now - lastTrigger < TriggerDelay then return end
 	lastTrigger = now
 	pcall(function()
 		if mouse1press then
 			mouse1press()
-			task.wait(0.03)
+			task.wait(0.02)
 			mouse1release()
 		else
 			Mouse.Button1Down:Fire()
-			task.wait(0.03)
+			task.wait(0.02)
 			Mouse.Button1Up:Fire()
 		end
 	end)
@@ -527,7 +605,7 @@ RunService.RenderStepped:Connect(function()
 				closestDist = distToMouse
 				closestAimPos = aimPos
 			end
-			if distToMouse < 40 then
+			if distToMouse < 45 then
 				triggerTarget = true
 			end
 		end
@@ -551,12 +629,13 @@ RunService.RenderStepped:Connect(function()
 		end
 	end
 
-	-- Aimbot
+	-- Aimbot with smoothness
 	if AimbotEnabled and HoldingRMB and closestAimPos then
-		local h = getHumanizeValues()
 		local humanAim = getHumanizedAim(closestAimPos)
 		local targetCF = CFrame.new(Camera.CFrame.Position, humanAim)
-		Camera.CFrame = Camera.CFrame:Lerp(targetCF, 1 - h.smoothness * 0.06)
+		-- Smoothness: higher = slower lerp
+		local lerpAmount = math.clamp(1 - AimSmoothness * 0.92, 0.04, 1)
+		Camera.CFrame = Camera.CFrame:Lerp(targetCF, lerpAmount)
 
 		if not Beam then
 			Beam = Instance.new("Beam")
@@ -583,7 +662,7 @@ RunService.RenderStepped:Connect(function()
 		end
 	end
 
-	-- Triggerbot
+	-- Continuous Triggerbot
 	if TriggerbotEnabled and triggerTarget then
 		fireTrigger()
 	end
@@ -602,6 +681,6 @@ UserInputService.InputEnded:Connect(function(input)
 	end
 end)
 
-print("🚀 FULL MENU + TYPE-IN EXCLUDE + BEENBEAMS HARD EXCLUDE LOADED")
+print("🚀 AIM SMOOTHNESS SLIDER ADDED")
 print("Press Right Shift to open/close the menu")
-print("Type usernames separated by commas in the exclude box")
+print("Drag the Aim Smoothness bar (higher = less snap)")
