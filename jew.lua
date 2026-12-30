@@ -3,7 +3,8 @@
 ]]
 --[[
     SKELETON + FULL MODEL OUTLINE + AIMBOT + TRIGGERBOT + HUMANIZE MENU
-    → Smoothness slider for aimbot (no more hard snap)
+    → Aim Priority selector (Head / Neck / Torso / Legs)
+    → Smoothness slider
     → Continuous triggerbot with set delay
     → Type-in exclude + permanent beenbeams
 ]]
@@ -26,9 +27,12 @@ local ESPEnabled = true
 local AimbotEnabled = true
 local TriggerbotEnabled = false
 local HumanizeLevel = 0.55
-local AimSmoothness = 0.65 -- 0 = snap, 1 = very smooth
+local AimSmoothness = 0.65
 local TriggerDelay = 0.08
+local AimPriority = "Neck" -- Head, Neck, Torso, Legs
 local UIVisible = false
+
+local PriorityParts = {"Head", "Neck", "Torso", "Legs"}
 
 -- Permanent hard excludes
 local PermanentExcludes = {
@@ -75,8 +79,8 @@ screenGui.Parent = game:GetService("CoreGui")
 
 -- ==================== FULL MENU (Right Shift) ====================
 local uiFrame = Instance.new("Frame")
-uiFrame.Size = UDim2.new(0, 280, 0, 380)
-uiFrame.Position = UDim2.new(0.5, -140, 0.5, -190)
+uiFrame.Size = UDim2.new(0, 280, 0, 430)
+uiFrame.Position = UDim2.new(0.5, -140, 0.5, -215)
 uiFrame.BackgroundColor3 = Color3.fromRGB(15, 15, 15)
 uiFrame.BorderSizePixel = 0
 uiFrame.Visible = false
@@ -125,10 +129,53 @@ createToggle("ESP", 40, ESPEnabled, function(v) ESPEnabled = v end)
 createToggle("Aimbot", 75, AimbotEnabled, function(v) AimbotEnabled = v end)
 createToggle("Triggerbot", 110, TriggerbotEnabled, function(v) TriggerbotEnabled = v end)
 
+-- Aim Priority buttons
+local priorityLabel = Instance.new("TextLabel")
+priorityLabel.Size = UDim2.new(1, 0, 0, 16)
+priorityLabel.Position = UDim2.new(0, 0, 0, 145)
+priorityLabel.BackgroundTransparency = 1
+priorityLabel.Text = "Aim Priority:"
+priorityLabel.TextColor3 = Color3.fromRGB(200, 200, 200)
+priorityLabel.Font = Enum.Font.Code
+priorityLabel.TextSize = 12
+priorityLabel.Parent = uiFrame
+
+local priorityButtons = {}
+local function createPriorityBtn(text, xPos, index)
+	local btn = Instance.new("TextButton")
+	btn.Size = UDim2.new(0, 60, 0, 22)
+	btn.Position = UDim2.new(0, xPos, 0, 162)
+	btn.BackgroundColor3 = (AimPriority == text) and Color3.fromRGB(50, 160, 80) or Color3.fromRGB(50, 50, 50)
+	btn.Text = text
+	btn.TextColor3 = Color3.new(1, 1, 1)
+	btn.Font = Enum.Font.Gotham
+	btn.TextSize = 12
+	btn.Parent = uiFrame
+
+	local corner = Instance.new("UICorner")
+	corner.CornerRadius = UDim.new(0, 4)
+	corner.Parent = btn
+
+	btn.MouseButton1Click:Connect(function()
+		AimPriority = text
+		for _, b in pairs(priorityButtons) do
+			b.BackgroundColor3 = Color3.fromRGB(50, 50, 50)
+		end
+		btn.BackgroundColor3 = Color3.fromRGB(50, 160, 80)
+	end)
+	priorityButtons[index] = btn
+	return btn
+end
+
+createPriorityBtn("Head", 15, 1)
+createPriorityBtn("Neck", 80, 2)
+createPriorityBtn("Torso", 145, 3)
+createPriorityBtn("Legs", 210, 4)
+
 -- Trigger delay
 local delayTriggerLabel = Instance.new("TextLabel")
 delayTriggerLabel.Size = UDim2.new(1, 0, 0, 16)
-delayTriggerLabel.Position = UDim2.new(0, 0, 0, 145)
+delayTriggerLabel.Position = UDim2.new(0, 0, 0, 195)
 delayTriggerLabel.BackgroundTransparency = 1
 delayTriggerLabel.Text = "Trigger Delay (s):"
 delayTriggerLabel.TextColor3 = Color3.fromRGB(200, 200, 200)
@@ -138,7 +185,7 @@ delayTriggerLabel.Parent = uiFrame
 
 local triggerDelayBox = Instance.new("TextBox")
 triggerDelayBox.Size = UDim2.new(0.9, 0, 0, 22)
-triggerDelayBox.Position = UDim2.new(0.05, 0, 0, 162)
+triggerDelayBox.Position = UDim2.new(0.05, 0, 0, 212)
 triggerDelayBox.BackgroundColor3 = Color3.fromRGB(30, 30, 30)
 triggerDelayBox.TextColor3 = Color3.new(1, 1, 1)
 triggerDelayBox.Text = tostring(TriggerDelay)
@@ -163,7 +210,7 @@ end)
 -- Exclude box
 local excludeLabel = Instance.new("TextLabel")
 excludeLabel.Size = UDim2.new(1, 0, 0, 16)
-excludeLabel.Position = UDim2.new(0, 0, 0, 190)
+excludeLabel.Position = UDim2.new(0, 0, 0, 240)
 excludeLabel.BackgroundTransparency = 1
 excludeLabel.Text = "Exclude (comma separated):"
 excludeLabel.TextColor3 = Color3.fromRGB(200, 200, 200)
@@ -173,7 +220,7 @@ excludeLabel.Parent = uiFrame
 
 local excludeBox = Instance.new("TextBox")
 excludeBox.Size = UDim2.new(0.9, 0, 0, 24)
-excludeBox.Position = UDim2.new(0.05, 0, 0, 207)
+excludeBox.Position = UDim2.new(0.05, 0, 0, 257)
 excludeBox.BackgroundColor3 = Color3.fromRGB(30, 30, 30)
 excludeBox.TextColor3 = Color3.new(1, 1, 1)
 excludeBox.PlaceholderText = "user1, user2, user3"
@@ -194,7 +241,7 @@ end)
 -- Aim Smoothness
 local smoothLabel = Instance.new("TextLabel")
 smoothLabel.Size = UDim2.new(1, 0, 0, 16)
-smoothLabel.Position = UDim2.new(0, 0, 0, 240)
+smoothLabel.Position = UDim2.new(0, 0, 0, 290)
 smoothLabel.BackgroundTransparency = 1
 smoothLabel.Text = "Aim Smoothness: 65%"
 smoothLabel.TextColor3 = Color3.fromRGB(200, 200, 200)
@@ -204,7 +251,7 @@ smoothLabel.Parent = uiFrame
 
 local smoothBarBG = Instance.new("Frame")
 smoothBarBG.Size = UDim2.new(0.9, 0, 0, 16)
-smoothBarBG.Position = UDim2.new(0.05, 0, 0, 258)
+smoothBarBG.Position = UDim2.new(0.05, 0, 0, 308)
 smoothBarBG.BackgroundColor3 = Color3.fromRGB(35, 35, 35)
 smoothBarBG.BorderSizePixel = 0
 smoothBarBG.Parent = uiFrame
@@ -226,7 +273,7 @@ smoothFillCorner.Parent = smoothFill
 -- Humanize
 local delayLabel = Instance.new("TextLabel")
 delayLabel.Size = UDim2.new(1, 0, 0, 16)
-delayLabel.Position = UDim2.new(0, 0, 0, 285)
+delayLabel.Position = UDim2.new(0, 0, 0, 335)
 delayLabel.BackgroundTransparency = 1
 delayLabel.Text = "Humanize: 55%"
 delayLabel.TextColor3 = Color3.fromRGB(200, 200, 200)
@@ -236,7 +283,7 @@ delayLabel.Parent = uiFrame
 
 local barBG = Instance.new("Frame")
 barBG.Size = UDim2.new(0.9, 0, 0, 16)
-barBG.Position = UDim2.new(0.05, 0, 0, 303)
+barBG.Position = UDim2.new(0.05, 0, 0, 353)
 barBG.BackgroundColor3 = Color3.fromRGB(35, 35, 35)
 barBG.BorderSizePixel = 0
 barBG.Parent = uiFrame
@@ -349,6 +396,33 @@ local function hasClearLOS(fromPos, toPos, ignoreChar)
 		return true
 	end
 	return false
+end
+
+-- Get aim position based on priority
+local function getAimPosition(char, head)
+	local root = char:FindFirstChild("HumanoidRootPart")
+	local torso = char:FindFirstChild("UpperTorso") or char:FindFirstChild("Torso")
+	local leftLeg = char:FindFirstChild("LeftUpperLeg") or char:FindFirstChild("Left Leg")
+	local rightLeg = char:FindFirstChild("RightUpperLeg") or char:FindFirstChild("Right Leg")
+
+	if AimPriority == "Head" then
+		return head.Position
+	elseif AimPriority == "Neck" then
+		return head.Position - Vector3.new(0, head.Size.Y * 0.55, 0)
+	elseif AimPriority == "Torso" then
+		if torso then return torso.Position end
+		if root then return root.Position end
+	elseif AimPriority == "Legs" then
+		if leftLeg and rightLeg then
+			return (leftLeg.Position + rightLeg.Position) / 2
+		elseif leftLeg then
+			return leftLeg.Position
+		elseif rightLeg then
+			return rightLeg.Position
+		end
+		if root then return root.Position - Vector3.new(0, 2, 0) end
+	end
+	return head.Position
 end
 
 -- ==================== GUI HELPERS ====================
@@ -586,20 +660,10 @@ RunService.RenderStepped:Connect(function()
 			continue
 		end
 
-		local neckPos = head.Position - Vector3.new(0, head.Size.Y * 0.55, 0)
-		local headPos = head.Position
+		local aimPos = getAimPosition(char, head)
+		local aimClear = hasClearLOS(camPos, aimPos, char)
 
-		local neckClear = hasClearLOS(camPos, neckPos, char)
-		local headClear = hasClearLOS(camPos, headPos, char)
-
-		local aimPos = nil
-		if neckClear then
-			aimPos = neckPos
-		elseif headClear then
-			aimPos = headPos
-		end
-
-		if aimPos then
+		if aimClear then
 			local distToMouse = (Vector2.new(headScreen.X, headScreen.Y) - mousePos).Magnitude
 			if distToMouse < closestDist then
 				closestDist = distToMouse
@@ -629,11 +693,10 @@ RunService.RenderStepped:Connect(function()
 		end
 	end
 
-	-- Aimbot with smoothness
+	-- Aimbot with smoothness + priority
 	if AimbotEnabled and HoldingRMB and closestAimPos then
 		local humanAim = getHumanizedAim(closestAimPos)
 		local targetCF = CFrame.new(Camera.CFrame.Position, humanAim)
-		-- Smoothness: higher = slower lerp
 		local lerpAmount = math.clamp(1 - AimSmoothness * 0.92, 0.04, 1)
 		Camera.CFrame = Camera.CFrame:Lerp(targetCF, lerpAmount)
 
@@ -681,6 +744,6 @@ UserInputService.InputEnded:Connect(function(input)
 	end
 end)
 
-print("🚀 AIM SMOOTHNESS SLIDER ADDED")
+print("🚀 AIM PRIORITY SELECTOR ADDED")
 print("Press Right Shift to open/close the menu")
-print("Drag the Aim Smoothness bar (higher = less snap)")
+print("Choose Head / Neck / Torso / Legs")
