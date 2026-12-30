@@ -4,9 +4,10 @@
 --[[
     SKELETON + FULL MODEL OUTLINE + AIMBOT + TRIGGERBOT + HUMANIZE MENU
     → Display names
+    → Type-in exclude usernames (menu)
+    → Permanent exclude: beenbeams
     → Even stronger humanization
-    → Full menu (Right Shift): ESP / Aimbot / Triggerbot / Humanize
-    → LOS check + head peeking
+    → Full menu (Right Shift)
 ]]
 local Players          = game:GetService("Players")
 local RunService       = game:GetService("RunService")
@@ -29,6 +30,37 @@ local TriggerbotEnabled = false
 local HumanizeLevel = 0.55
 local UIVisible = false
 
+-- Permanent hard excludes (always ignored)
+local PermanentExcludes = {
+	["beenbeams"] = true,
+}
+
+-- Dynamic excludes from text box
+local ExcludedUsernames = {}
+
+local function rebuildExcludes(text)
+	ExcludedUsernames = {}
+	for _, name in ipairs(PermanentExcludes) do
+		ExcludedUsernames[name] = true
+	end
+	-- also add permanent by key
+	for name, _ in pairs(PermanentExcludes) do
+		ExcludedUsernames[name] = true
+	end
+
+	if text and text ~= "" then
+		for name in string.gmatch(text, "[^,]+") do
+			name = string.lower(string.gsub(name, "%s+", ""))
+			if name ~= "" then
+				ExcludedUsernames[name] = true
+			end
+		end
+	end
+end
+
+-- Initial
+rebuildExcludes("")
+
 -- Even stronger humanization
 local function getHumanizeValues()
 	return {
@@ -41,12 +73,6 @@ local function getHumanizeValues()
 	}
 end
 
--- Excluded usernames
-local ExcludedUsernames = {
-	["cryingwitness"] = true,
-	["swaggyboyjayyy"] = true,
-}
-
 -- ScreenGui
 local screenGui = Instance.new("ScreenGui")
 screenGui.Name = "ESPGui"
@@ -58,8 +84,8 @@ screenGui.Parent = game:GetService("CoreGui")
 
 -- ==================== FULL MENU (Right Shift) ====================
 local uiFrame = Instance.new("Frame")
-uiFrame.Size = UDim2.new(0, 280, 0, 220)
-uiFrame.Position = UDim2.new(0.5, -140, 0.5, -110)
+uiFrame.Size = UDim2.new(0, 280, 0, 280)
+uiFrame.Position = UDim2.new(0.5, -140, 0.5, -140)
 uiFrame.BackgroundColor3 = Color3.fromRGB(15, 15, 15)
 uiFrame.BorderSizePixel = 0
 uiFrame.Visible = false
@@ -108,9 +134,40 @@ createToggle("ESP", 40, ESPEnabled, function(v) ESPEnabled = v end)
 createToggle("Aimbot", 75, AimbotEnabled, function(v) AimbotEnabled = v end)
 createToggle("Triggerbot", 110, TriggerbotEnabled, function(v) TriggerbotEnabled = v end)
 
+-- Exclude text box
+local excludeLabel = Instance.new("TextLabel")
+excludeLabel.Size = UDim2.new(1, 0, 0, 16)
+excludeLabel.Position = UDim2.new(0, 0, 0, 145)
+excludeLabel.BackgroundTransparency = 1
+excludeLabel.Text = "Exclude (comma separated):"
+excludeLabel.TextColor3 = Color3.fromRGB(200, 200, 200)
+excludeLabel.Font = Enum.Font.Code
+excludeLabel.TextSize = 12
+excludeLabel.Parent = uiFrame
+
+local excludeBox = Instance.new("TextBox")
+excludeBox.Size = UDim2.new(0.9, 0, 0, 24)
+excludeBox.Position = UDim2.new(0.05, 0, 0, 162)
+excludeBox.BackgroundColor3 = Color3.fromRGB(30, 30, 30)
+excludeBox.TextColor3 = Color3.new(1, 1, 1)
+excludeBox.PlaceholderText = "user1, user2, user3"
+excludeBox.Text = ""
+excludeBox.Font = Enum.Font.Code
+excludeBox.TextSize = 13
+excludeBox.ClearTextOnFocus = false
+excludeBox.Parent = uiFrame
+
+local boxCorner = Instance.new("UICorner")
+boxCorner.CornerRadius = UDim.new(0, 4)
+boxCorner.Parent = excludeBox
+
+excludeBox.FocusLost:Connect(function()
+	rebuildExcludes(excludeBox.Text)
+end)
+
 local delayLabel = Instance.new("TextLabel")
 delayLabel.Size = UDim2.new(1, 0, 0, 18)
-delayLabel.Position = UDim2.new(0, 0, 0, 145)
+delayLabel.Position = UDim2.new(0, 0, 0, 195)
 delayLabel.BackgroundTransparency = 1
 delayLabel.Text = "Humanize: 55%"
 delayLabel.TextColor3 = Color3.fromRGB(200, 200, 200)
@@ -120,7 +177,7 @@ delayLabel.Parent = uiFrame
 
 local barBG = Instance.new("Frame")
 barBG.Size = UDim2.new(0.9, 0, 0, 16)
-barBG.Position = UDim2.new(0.05, 0, 0, 168)
+barBG.Position = UDim2.new(0.05, 0, 0, 218)
 barBG.BackgroundColor3 = Color3.fromRGB(35, 35, 35)
 barBG.BorderSizePixel = 0
 barBG.Parent = uiFrame
@@ -470,7 +527,6 @@ RunService.RenderStepped:Connect(function()
 				closestDist = distToMouse
 				closestAimPos = aimPos
 			end
-			-- Triggerbot: if crosshair is very close to the target
 			if distToMouse < 40 then
 				triggerTarget = true
 			end
@@ -546,5 +602,6 @@ UserInputService.InputEnded:Connect(function(input)
 	end
 end)
 
-print("🚀 FULL MENU + DISPLAY NAMES + STRONGER HUMANIZE LOADED")
+print("🚀 FULL MENU + TYPE-IN EXCLUDE + BEENBEAMS HARD EXCLUDE LOADED")
 print("Press Right Shift to open/close the menu")
+print("Type usernames separated by commas in the exclude box")
