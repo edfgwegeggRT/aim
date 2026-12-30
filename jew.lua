@@ -3,14 +3,14 @@
 ]]
 --[[
     SKELETON + FULL MODEL OUTLINE + AIMBOT + TRIGGERBOT + HUMANIZE MENU
-    → Aim Priority selector (Head / Neck / Torso / Legs)
-    → Smoothness slider
+    → Saves settings (ESP, Aimbot, Triggerbot, Smoothness, Humanize, Delay, Priority, Excludes)
+    → Aim Priority selector
     → Continuous triggerbot with set delay
-    → Type-in exclude + permanent beenbeams
 ]]
 local Players          = game:GetService("Players")
 local RunService       = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
+local HttpService      = game:GetService("HttpService")
 local LocalPlayer      = Players.LocalPlayer
 local Camera           = workspace.CurrentCamera
 local Mouse            = LocalPlayer:GetMouse()
@@ -22,17 +22,20 @@ local FOV_RADIUS = 350
 local OUTLINE_COLOR = Color3.fromRGB(255, 60, 60)
 local SKELETON_COLOR = Color3.fromRGB(255, 255, 255)
 
--- Features
-local ESPEnabled = true
-local AimbotEnabled = true
-local TriggerbotEnabled = false
-local HumanizeLevel = 0.55
-local AimSmoothness = 0.65
-local TriggerDelay = 0.08
-local AimPriority = "Neck" -- Head, Neck, Torso, Legs
-local UIVisible = false
+-- Default settings
+local Settings = {
+	ESPEnabled = true,
+	AimbotEnabled = true,
+	TriggerbotEnabled = false,
+	HumanizeLevel = 0.55,
+	AimSmoothness = 0.65,
+	TriggerDelay = 0.08,
+	AimPriority = "Neck",
+	ExcludeText = "",
+}
 
-local PriorityParts = {"Head", "Neck", "Torso", "Legs"}
+local UIVisible = false
+local SettingsFile = "aimbot_settings.json"
 
 -- Permanent hard excludes
 local PermanentExcludes = {
@@ -55,16 +58,40 @@ local function rebuildExcludes(text)
 		end
 	end
 end
-rebuildExcludes("")
+
+-- Save / Load
+local function saveSettings()
+	if writefile then
+		pcall(function()
+			writefile(SettingsFile, HttpService:JSONEncode(Settings))
+		end)
+	end
+end
+
+local function loadSettings()
+	if readfile and isfile and isfile(SettingsFile) then
+		pcall(function()
+			local data = HttpService:JSONDecode(readfile(SettingsFile))
+			for k, v in pairs(data) do
+				if Settings[k] ~= nil then
+					Settings[k] = v
+				end
+			end
+		end)
+	end
+	rebuildExcludes(Settings.ExcludeText)
+end
+
+loadSettings()
 
 local function getHumanizeValues()
 	return {
-		reactionMin = 0.025 + HumanizeLevel * 0.35,
-		reactionMax = 0.08 + HumanizeLevel * 0.65,
-		offsetMin = 0.06 + HumanizeLevel * 0.7,
-		offsetMax = 0.22 + HumanizeLevel * 2.0,
-		inconsistency = 0.1 + HumanizeLevel * 0.8,
-		smoothness = 0.2 + HumanizeLevel * 0.75,
+		reactionMin = 0.025 + Settings.HumanizeLevel * 0.35,
+		reactionMax = 0.08 + Settings.HumanizeLevel * 0.65,
+		offsetMin = 0.06 + Settings.HumanizeLevel * 0.7,
+		offsetMax = 0.22 + Settings.HumanizeLevel * 2.0,
+		inconsistency = 0.1 + Settings.HumanizeLevel * 0.8,
+		smoothness = 0.2 + Settings.HumanizeLevel * 0.75,
 	}
 end
 
@@ -79,8 +106,8 @@ screenGui.Parent = game:GetService("CoreGui")
 
 -- ==================== FULL MENU (Right Shift) ====================
 local uiFrame = Instance.new("Frame")
-uiFrame.Size = UDim2.new(0, 280, 0, 430)
-uiFrame.Position = UDim2.new(0.5, -140, 0.5, -215)
+uiFrame.Size = UDim2.new(0, 280, 0, 450)
+uiFrame.Position = UDim2.new(0.5, -140, 0.5, -225)
 uiFrame.BackgroundColor3 = Color3.fromRGB(15, 15, 15)
 uiFrame.BorderSizePixel = 0
 uiFrame.Visible = false
@@ -101,7 +128,8 @@ title.Font = Enum.Font.GothamBold
 title.TextSize = 16
 title.Parent = uiFrame
 
-local function createToggle(name, yPos, default, callback)
+local function createToggle(name, yPos, key)
+	local default = Settings[key]
 	local btn = Instance.new("TextButton")
 	btn.Size = UDim2.new(0.9, 0, 0, 28)
 	btn.Position = UDim2.new(0.05, 0, 0, yPos)
@@ -117,17 +145,17 @@ local function createToggle(name, yPos, default, callback)
 	corner.Parent = btn
 
 	btn.MouseButton1Click:Connect(function()
-		default = not default
-		btn.BackgroundColor3 = default and Color3.fromRGB(50, 160, 80) or Color3.fromRGB(60, 60, 60)
-		btn.Text = name .. ": " .. (default and "ON" or "OFF")
-		callback(default)
+		Settings[key] = not Settings[key]
+		btn.BackgroundColor3 = Settings[key] and Color3.fromRGB(50, 160, 80) or Color3.fromRGB(60, 60, 60)
+		btn.Text = name .. ": " .. (Settings[key] and "ON" or "OFF")
+		saveSettings()
 	end)
 	return btn
 end
 
-createToggle("ESP", 40, ESPEnabled, function(v) ESPEnabled = v end)
-createToggle("Aimbot", 75, AimbotEnabled, function(v) AimbotEnabled = v end)
-createToggle("Triggerbot", 110, TriggerbotEnabled, function(v) TriggerbotEnabled = v end)
+createToggle("ESP", 40, "ESPEnabled")
+createToggle("Aimbot", 75, "AimbotEnabled")
+createToggle("Triggerbot", 110, "TriggerbotEnabled")
 
 -- Aim Priority buttons
 local priorityLabel = Instance.new("TextLabel")
@@ -141,11 +169,11 @@ priorityLabel.TextSize = 12
 priorityLabel.Parent = uiFrame
 
 local priorityButtons = {}
-local function createPriorityBtn(text, xPos, index)
+local function createPriorityBtn(text, xPos)
 	local btn = Instance.new("TextButton")
 	btn.Size = UDim2.new(0, 60, 0, 22)
 	btn.Position = UDim2.new(0, xPos, 0, 162)
-	btn.BackgroundColor3 = (AimPriority == text) and Color3.fromRGB(50, 160, 80) or Color3.fromRGB(50, 50, 50)
+	btn.BackgroundColor3 = (Settings.AimPriority == text) and Color3.fromRGB(50, 160, 80) or Color3.fromRGB(50, 50, 50)
 	btn.Text = text
 	btn.TextColor3 = Color3.new(1, 1, 1)
 	btn.Font = Enum.Font.Gotham
@@ -157,20 +185,21 @@ local function createPriorityBtn(text, xPos, index)
 	corner.Parent = btn
 
 	btn.MouseButton1Click:Connect(function()
-		AimPriority = text
+		Settings.AimPriority = text
 		for _, b in pairs(priorityButtons) do
 			b.BackgroundColor3 = Color3.fromRGB(50, 50, 50)
 		end
 		btn.BackgroundColor3 = Color3.fromRGB(50, 160, 80)
+		saveSettings()
 	end)
-	priorityButtons[index] = btn
+	table.insert(priorityButtons, btn)
 	return btn
 end
 
-createPriorityBtn("Head", 15, 1)
-createPriorityBtn("Neck", 80, 2)
-createPriorityBtn("Torso", 145, 3)
-createPriorityBtn("Legs", 210, 4)
+createPriorityBtn("Head", 15)
+createPriorityBtn("Neck", 80)
+createPriorityBtn("Torso", 145)
+createPriorityBtn("Legs", 210)
 
 -- Trigger delay
 local delayTriggerLabel = Instance.new("TextLabel")
@@ -188,7 +217,7 @@ triggerDelayBox.Size = UDim2.new(0.9, 0, 0, 22)
 triggerDelayBox.Position = UDim2.new(0.05, 0, 0, 212)
 triggerDelayBox.BackgroundColor3 = Color3.fromRGB(30, 30, 30)
 triggerDelayBox.TextColor3 = Color3.new(1, 1, 1)
-triggerDelayBox.Text = tostring(TriggerDelay)
+triggerDelayBox.Text = tostring(Settings.TriggerDelay)
 triggerDelayBox.Font = Enum.Font.Code
 triggerDelayBox.TextSize = 13
 triggerDelayBox.ClearTextOnFocus = false
@@ -201,9 +230,10 @@ tdCorner.Parent = triggerDelayBox
 triggerDelayBox.FocusLost:Connect(function()
 	local num = tonumber(triggerDelayBox.Text)
 	if num and num > 0 then
-		TriggerDelay = num
+		Settings.TriggerDelay = num
+		saveSettings()
 	else
-		triggerDelayBox.Text = tostring(TriggerDelay)
+		triggerDelayBox.Text = tostring(Settings.TriggerDelay)
 	end
 end)
 
@@ -224,7 +254,7 @@ excludeBox.Position = UDim2.new(0.05, 0, 0, 257)
 excludeBox.BackgroundColor3 = Color3.fromRGB(30, 30, 30)
 excludeBox.TextColor3 = Color3.new(1, 1, 1)
 excludeBox.PlaceholderText = "user1, user2, user3"
-excludeBox.Text = ""
+excludeBox.Text = Settings.ExcludeText
 excludeBox.Font = Enum.Font.Code
 excludeBox.TextSize = 13
 excludeBox.ClearTextOnFocus = false
@@ -235,7 +265,9 @@ boxCorner.CornerRadius = UDim.new(0, 4)
 boxCorner.Parent = excludeBox
 
 excludeBox.FocusLost:Connect(function()
-	rebuildExcludes(excludeBox.Text)
+	Settings.ExcludeText = excludeBox.Text
+	rebuildExcludes(Settings.ExcludeText)
+	saveSettings()
 end)
 
 -- Aim Smoothness
@@ -261,7 +293,7 @@ smoothCorner.CornerRadius = UDim.new(0, 6)
 smoothCorner.Parent = smoothBarBG
 
 local smoothFill = Instance.new("Frame")
-smoothFill.Size = UDim2.new(AimSmoothness, 0, 1, 0)
+smoothFill.Size = UDim2.new(Settings.AimSmoothness, 0, 1, 0)
 smoothFill.BackgroundColor3 = Color3.fromRGB(80, 140, 220)
 smoothFill.BorderSizePixel = 0
 smoothFill.Parent = smoothBarBG
@@ -293,7 +325,7 @@ barCorner.CornerRadius = UDim.new(0, 6)
 barCorner.Parent = barBG
 
 local barFill = Instance.new("Frame")
-barFill.Size = UDim2.new(HumanizeLevel, 0, 1, 0)
+barFill.Size = UDim2.new(Settings.HumanizeLevel, 0, 1, 0)
 barFill.BackgroundColor3 = Color3.fromRGB(70, 190, 110)
 barFill.BorderSizePixel = 0
 barFill.Parent = barBG
@@ -306,21 +338,21 @@ local hint = Instance.new("TextLabel")
 hint.Size = UDim2.new(1, 0, 0, 16)
 hint.Position = UDim2.new(0, 0, 1, -20)
 hint.BackgroundTransparency = 1
-hint.Text = "Drag bars | Right Shift to close"
+hint.Text = "Drag bars | Right Shift to close | Auto-saves"
 hint.TextColor3 = Color3.fromRGB(120, 120, 120)
 hint.Font = Enum.Font.Code
 hint.TextSize = 11
 hint.Parent = uiFrame
 
 local function updateSmoothUI()
-	smoothLabel.Text = string.format("Aim Smoothness: %d%%", math.floor(AimSmoothness * 100))
-	smoothFill.Size = UDim2.new(AimSmoothness, 0, 1, 0)
+	smoothLabel.Text = string.format("Aim Smoothness: %d%%", math.floor(Settings.AimSmoothness * 100))
+	smoothFill.Size = UDim2.new(Settings.AimSmoothness, 0, 1, 0)
 end
 
 local function updateHumanizeUI()
-	delayLabel.Text = string.format("Humanize: %d%%", math.floor(HumanizeLevel * 100))
-	barFill.Size = UDim2.new(HumanizeLevel, 0, 1, 0)
-	local g = 1 - HumanizeLevel
+	delayLabel.Text = string.format("Humanize: %d%%", math.floor(Settings.HumanizeLevel * 100))
+	barFill.Size = UDim2.new(Settings.HumanizeLevel, 0, 1, 0)
+	local g = 1 - Settings.HumanizeLevel
 	barFill.BackgroundColor3 = Color3.fromRGB(255 * g, 180 * (1 - g) + 60, 70)
 end
 updateSmoothUI()
@@ -343,6 +375,7 @@ UserInputService.InputEnded:Connect(function(input)
 	if input.UserInputType == Enum.UserInputType.MouseButton1 then
 		draggingSmooth = false
 		draggingHuman = false
+		saveSettings()
 	end
 end)
 RunService.RenderStepped:Connect(function()
@@ -352,14 +385,14 @@ RunService.RenderStepped:Connect(function()
 			local barPos = smoothBarBG.AbsolutePosition.X
 			local barSize = smoothBarBG.AbsoluteSize.X
 			local percent = math.clamp((mouseX - barPos) / barSize, 0, 1)
-			AimSmoothness = percent
+			Settings.AimSmoothness = percent
 			updateSmoothUI()
 		end
 		if draggingHuman then
 			local barPos = barBG.AbsolutePosition.X
 			local barSize = barBG.AbsoluteSize.X
 			local percent = math.clamp((mouseX - barPos) / barSize, 0, 1)
-			HumanizeLevel = percent
+			Settings.HumanizeLevel = percent
 			updateHumanizeUI()
 		end
 	end
@@ -398,21 +431,20 @@ local function hasClearLOS(fromPos, toPos, ignoreChar)
 	return false
 end
 
--- Get aim position based on priority
 local function getAimPosition(char, head)
 	local root = char:FindFirstChild("HumanoidRootPart")
 	local torso = char:FindFirstChild("UpperTorso") or char:FindFirstChild("Torso")
 	local leftLeg = char:FindFirstChild("LeftUpperLeg") or char:FindFirstChild("Left Leg")
 	local rightLeg = char:FindFirstChild("RightUpperLeg") or char:FindFirstChild("Right Leg")
 
-	if AimPriority == "Head" then
+	if Settings.AimPriority == "Head" then
 		return head.Position
-	elseif AimPriority == "Neck" then
+	elseif Settings.AimPriority == "Neck" then
 		return head.Position - Vector3.new(0, head.Size.Y * 0.55, 0)
-	elseif AimPriority == "Torso" then
+	elseif Settings.AimPriority == "Torso" then
 		if torso then return torso.Position end
 		if root then return root.Position end
-	elseif AimPriority == "Legs" then
+	elseif Settings.AimPriority == "Legs" then
 		if leftLeg and rightLeg then
 			return (leftLeg.Position + rightLeg.Position) / 2
 		elseif leftLeg then
@@ -576,7 +608,7 @@ end
 local lastTrigger = 0
 local function fireTrigger()
 	local now = tick()
-	if now - lastTrigger < TriggerDelay then return end
+	if now - lastTrigger < Settings.TriggerDelay then return end
 	lastTrigger = now
 	pcall(function()
 		if mouse1press then
@@ -602,8 +634,8 @@ RunService.RenderStepped:Connect(function()
 		rayParams.FilterDescendantsInstances = {LocalPlayer.Character}
 	end
 
-	FOVCircle.Visible = ESPEnabled
-	if ESPEnabled then
+	FOVCircle.Visible = Settings.ESPEnabled
+	if Settings.ESPEnabled then
 		FOVCircle.Position = UDim2.new(0, center.X - FOV_RADIUS, 0, center.Y - FOV_RADIUS)
 	end
 
@@ -647,7 +679,7 @@ RunService.RenderStepped:Connect(function()
 		local head = char:FindFirstChild("Head")
 		if not (hum and head and hum.Health > 0) then
 			hideHighlight(key)
-			if ESPEnabled then updateSkeleton(key, char) end
+			if Settings.ESPEnabled then updateSkeleton(key, char) end
 			if NameLabels[key] then NameLabels[key].Visible = false end
 			continue
 		end
@@ -655,7 +687,7 @@ RunService.RenderStepped:Connect(function()
 		local headScreen, headVisible = Camera:WorldToViewportPoint(head.Position)
 		if not headVisible then
 			hideHighlight(key)
-			if ESPEnabled then updateSkeleton(key, char) end
+			if Settings.ESPEnabled then updateSkeleton(key, char) end
 			if NameLabels[key] then NameLabels[key].Visible = false end
 			continue
 		end
@@ -674,7 +706,7 @@ RunService.RenderStepped:Connect(function()
 			end
 		end
 
-		if ESPEnabled then
+		if Settings.ESPEnabled then
 			ensureHighlight(key, char)
 			initSkeleton(key)
 			updateSkeleton(key, char)
@@ -693,11 +725,11 @@ RunService.RenderStepped:Connect(function()
 		end
 	end
 
-	-- Aimbot with smoothness + priority
-	if AimbotEnabled and HoldingRMB and closestAimPos then
+	-- Aimbot
+	if Settings.AimbotEnabled and HoldingRMB and closestAimPos then
 		local humanAim = getHumanizedAim(closestAimPos)
 		local targetCF = CFrame.new(Camera.CFrame.Position, humanAim)
-		local lerpAmount = math.clamp(1 - AimSmoothness * 0.92, 0.04, 1)
+		local lerpAmount = math.clamp(1 - Settings.AimSmoothness * 0.92, 0.04, 1)
 		Camera.CFrame = Camera.CFrame:Lerp(targetCF, lerpAmount)
 
 		if not Beam then
@@ -725,8 +757,8 @@ RunService.RenderStepped:Connect(function()
 		end
 	end
 
-	-- Continuous Triggerbot
-	if TriggerbotEnabled and triggerTarget then
+	-- Triggerbot
+	if Settings.TriggerbotEnabled and triggerTarget then
 		fireTrigger()
 	end
 end)
@@ -744,6 +776,6 @@ UserInputService.InputEnded:Connect(function(input)
 	end
 end)
 
-print("🚀 AIM PRIORITY SELECTOR ADDED")
+print("🚀 SETTINGS SAVE/LOAD ENABLED")
 print("Press Right Shift to open/close the menu")
-print("Choose Head / Neck / Torso / Legs")
+print("All settings auto-save to aimbot_settings.json")
