@@ -3,7 +3,8 @@
 ]]
 --[[
     SKELETON + FULL MODEL OUTLINE + AIMBOT + TRIGGERBOT + HUMANIZE MENU
-    → Better skeleton ESP (from WA Universal ESP)
+    → Better skeleton ESP
+    → HP bar + number
     → Killswitch (End key)
     → Saves settings
 ]]
@@ -493,6 +494,8 @@ end
 local SkeletonLines = {}
 local Highlights = {}
 local NameLabels = {}
+local HealthBars = {}
+local HealthTexts = {}
 
 local function createLine()
 	local line = Instance.new("Frame")
@@ -517,6 +520,34 @@ local function createNameLabel()
 	return name
 end
 
+local function createHealthBar()
+	local outline = Instance.new("Frame")
+	outline.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
+	outline.BorderSizePixel = 0
+	outline.Visible = false
+	outline.Parent = screenGui
+
+	local fill = Instance.new("Frame")
+	fill.BackgroundColor3 = Color3.fromRGB(0, 255, 0)
+	fill.BorderSizePixel = 0
+	fill.Parent = outline
+
+	return {Outline = outline, Fill = fill}
+end
+
+local function createHealthText()
+	local text = Instance.new("TextLabel")
+	text.BackgroundTransparency = 1
+	text.TextColor3 = Color3.new(1, 1, 1)
+	text.Font = Enum.Font.Code
+	text.TextSize = 12
+	text.TextStrokeTransparency = 0.3
+	text.TextStrokeColor3 = Color3.new(0, 0, 0)
+	text.Visible = false
+	text.Parent = screenGui
+	return text
+end
+
 local function createCircle()
 	local circle = Instance.new("ImageLabel")
 	circle.Size = UDim2.new(0, FOV_RADIUS * 2, 0, FOV_RADIUS * 2)
@@ -530,7 +561,6 @@ local function createCircle()
 end
 local FOVCircle = createCircle()
 
--- Better skeleton bone mapping (from WA Universal ESP)
 local function getBonePositions(character)
 	if not character then return nil end
 	
@@ -627,7 +657,6 @@ local function updateSkeleton(key, char)
 			local s2, vis2 = Camera:WorldToViewportPoint(toPos)
 			
 			if vis1 and vis2 and s1.Z > 0 and s2.Z > 0 then
-				-- Extra screen bounds check
 				if s1.X >= 0 and s1.X <= screenBounds.X and s1.Y >= 0 and s1.Y <= screenBounds.Y and
 				   s2.X >= 0 and s2.X <= screenBounds.X and s2.Y >= 0 and s2.Y <= screenBounds.Y then
 					updateLine(line, Vector2.new(s1.X, s1.Y), Vector2.new(s2.X, s2.Y), SKELETON_COLOR, 1.8)
@@ -661,6 +690,51 @@ end
 local function hideHighlight(key)
 	if Highlights[key] then
 		Highlights[key].Enabled = false
+	end
+end
+
+local function updateHealth(key, char, headScreen)
+	local hum = char:FindFirstChildOfClass("Humanoid")
+	if not hum then return end
+
+	local health = hum.Health
+	local maxHealth = hum.MaxHealth
+	local percent = math.clamp(health / maxHealth, 0, 1)
+
+	if not HealthBars[key] then
+		HealthBars[key] = createHealthBar()
+	end
+	if not HealthTexts[key] then
+		HealthTexts[key] = createHealthText()
+	end
+
+	local bar = HealthBars[key]
+	local text = HealthTexts[key]
+
+	local barHeight = 40
+	local barWidth = 4
+	local barX = headScreen.X - 30
+	local barY = headScreen.Y - 10
+
+	bar.Outline.Position = UDim2.new(0, barX, 0, barY)
+	bar.Outline.Size = UDim2.new(0, barWidth, 0, barHeight)
+	bar.Outline.Visible = true
+
+	bar.Fill.Size = UDim2.new(1, 0, percent, 0)
+	bar.Fill.Position = UDim2.new(0, 0, 1 - percent, 0)
+	bar.Fill.BackgroundColor3 = Color3.fromRGB(255 * (1 - percent), 255 * percent, 0)
+
+	text.Text = math.floor(health) .. " HP"
+	text.Position = UDim2.new(0, barX - 35, 0, barY + 10)
+	text.Visible = true
+end
+
+local function hideHealth(key)
+	if HealthBars[key] then
+		HealthBars[key].Outline.Visible = false
+	end
+	if HealthTexts[key] then
+		HealthTexts[key].Visible = false
 	end
 end
 
@@ -756,6 +830,7 @@ table.insert(connections, RunService.RenderStepped:Connect(function()
 			hideHighlight(key)
 			for _, line in pairs(SkeletonLines[key] or {}) do line.Visible = false end
 			if NameLabels[key] then NameLabels[key].Visible = false end
+			hideHealth(key)
 			continue
 		end
 
@@ -765,6 +840,7 @@ table.insert(connections, RunService.RenderStepped:Connect(function()
 			hideHighlight(key)
 			if Settings.ESPEnabled then updateSkeleton(key, char) end
 			if NameLabels[key] then NameLabels[key].Visible = false end
+			hideHealth(key)
 			continue
 		end
 
@@ -773,6 +849,7 @@ table.insert(connections, RunService.RenderStepped:Connect(function()
 			hideHighlight(key)
 			if Settings.ESPEnabled then updateSkeleton(key, char) end
 			if NameLabels[key] then NameLabels[key].Visible = false end
+			hideHealth(key)
 			continue
 		end
 
@@ -794,6 +871,7 @@ table.insert(connections, RunService.RenderStepped:Connect(function()
 			ensureHighlight(key, char)
 			initSkeleton(key)
 			updateSkeleton(key, char)
+			updateHealth(key, char, headScreen)
 
 			if not NameLabels[key] then
 				NameLabels[key] = createNameLabel()
@@ -806,6 +884,7 @@ table.insert(connections, RunService.RenderStepped:Connect(function()
 			hideHighlight(key)
 			for _, line in pairs(SkeletonLines[key] or {}) do line.Visible = false end
 			if NameLabels[key] then NameLabels[key].Visible = false end
+			hideHealth(key)
 		end
 	end
 
@@ -857,6 +936,6 @@ table.insert(connections, UserInputService.InputEnded:Connect(function(input)
 	end
 end))
 
-print("🚀 BETTER SKELETON ESP ADDED")
+print("🚀 HP BAR + NUMBER ADDED")
 print("Press Right Shift to open/close the menu")
 print("Press End to fully close")
