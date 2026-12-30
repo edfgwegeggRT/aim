@@ -3,10 +3,9 @@
 ]]
 --[[
     SKELETON + FULL MODEL OUTLINE + AIMBOT + TRIGGERBOT + HUMANIZE MENU
-    → Fixed ESP (skeleton + labels no longer bug out)
-    → Cleaner aim lock on body
+    → Cleaner ESP (better skeleton + stronger outline)
+    → Killswitch (End key)
     → Saves settings
-    → Aim Priority selector
 ]]
 local Players          = game:GetService("Players")
 local RunService       = game:GetService("RunService")
@@ -19,8 +18,9 @@ local Mouse            = LocalPlayer:GetMouse()
 local HoldingRMB = false
 local Beam, Att0, Att1 = nil, nil, nil
 local FOV_RADIUS = 350
+local Running = true
 
-local OUTLINE_COLOR = Color3.fromRGB(255, 60, 60)
+local OUTLINE_COLOR = Color3.fromRGB(255, 70, 70)
 local SKELETON_COLOR = Color3.fromRGB(255, 255, 255)
 
 local Settings = {
@@ -101,10 +101,33 @@ screenGui.DisplayOrder = 999999
 screenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 screenGui.Parent = game:GetService("CoreGui")
 
--- Menu (same structure, slightly cleaner)
+local connections = {}
+
+local function killswitch()
+	Running = false
+	for _, conn in pairs(connections) do
+		pcall(function() conn:Disconnect() end)
+	end
+	if Beam then
+		pcall(function()
+			Beam:Destroy()
+			if Att0 then Att0:Destroy() end
+			if Att1 then Att1:Destroy() end
+		end)
+	end
+	for _, hl in pairs(Highlights or {}) do
+		pcall(function() hl:Destroy() end)
+	end
+	if screenGui then
+		screenGui:Destroy()
+	end
+	print("Killswitch activated - script closed")
+end
+
+-- Menu
 local uiFrame = Instance.new("Frame")
-uiFrame.Size = UDim2.new(0, 280, 0, 450)
-uiFrame.Position = UDim2.new(0.5, -140, 0.5, -225)
+uiFrame.Size = UDim2.new(0, 280, 0, 490)
+uiFrame.Position = UDim2.new(0.5, -140, 0.5, -245)
 uiFrame.BackgroundColor3 = Color3.fromRGB(15, 15, 15)
 uiFrame.BorderSizePixel = 0
 uiFrame.Visible = false
@@ -326,11 +349,27 @@ local fillCorner = Instance.new("UICorner")
 fillCorner.CornerRadius = UDim.new(0, 6)
 fillCorner.Parent = barFill
 
+local killBtn = Instance.new("TextButton")
+killBtn.Size = UDim2.new(0.9, 0, 0, 28)
+killBtn.Position = UDim2.new(0.05, 0, 0, 385)
+killBtn.BackgroundColor3 = Color3.fromRGB(180, 40, 40)
+killBtn.Text = "KILL SWITCH (or press End)"
+killBtn.TextColor3 = Color3.new(1, 1, 1)
+killBtn.Font = Enum.Font.GothamBold
+killBtn.TextSize = 13
+killBtn.Parent = uiFrame
+
+local killCorner = Instance.new("UICorner")
+killCorner.CornerRadius = UDim.new(0, 6)
+killCorner.Parent = killBtn
+
+killBtn.MouseButton1Click:Connect(killswitch)
+
 local hint = Instance.new("TextLabel")
 hint.Size = UDim2.new(1, 0, 0, 16)
 hint.Position = UDim2.new(0, 0, 1, -20)
 hint.BackgroundTransparency = 1
-hint.Text = "Drag bars | Right Shift to close | Auto-saves"
+hint.Text = "Drag bars | Right Shift to close | End = kill"
 hint.TextColor3 = Color3.fromRGB(120, 120, 120)
 hint.Font = Enum.Font.Code
 hint.TextSize = 11
@@ -370,7 +409,9 @@ UserInputService.InputEnded:Connect(function(input)
 		saveSettings()
 	end
 end)
-RunService.RenderStepped:Connect(function()
+
+table.insert(connections, RunService.RenderStepped:Connect(function()
+	if not Running then return end
 	if UIVisible then
 		local mouseX = Mouse.X
 		if draggingSmooth then
@@ -388,14 +429,16 @@ RunService.RenderStepped:Connect(function()
 			updateHumanizeUI()
 		end
 	end
-end)
+end))
 
-UserInputService.InputBegan:Connect(function(input, gp)
+table.insert(connections, UserInputService.InputBegan:Connect(function(input, gp)
 	if input.KeyCode == Enum.KeyCode.RightShift then
 		UIVisible = not UIVisible
 		uiFrame.Visible = UIVisible
+	elseif input.KeyCode == Enum.KeyCode.End then
+		killswitch()
 	end
-end)
+end))
 
 local function getDisplayName(plrOrName, isPlayer)
 	if isPlayer and typeof(plrOrName) == "Instance" then
@@ -467,7 +510,7 @@ local function createNameLabel()
 	name.TextColor3 = Color3.new(1, 1, 1)
 	name.Font = Enum.Font.Code
 	name.TextSize = 13
-	name.TextStrokeTransparency = 0.3
+	name.TextStrokeTransparency = 0.2
 	name.TextStrokeColor3 = Color3.new(0, 0, 0)
 	name.Visible = false
 	name.Parent = screenGui
@@ -480,7 +523,7 @@ local function createCircle()
 	circle.BackgroundTransparency = 1
 	circle.Image = "rbxassetid://"
 	circle.ImageColor3 = OUTLINE_COLOR
-	circle.ImageTransparency = 0.7
+	circle.ImageTransparency = 0.75
 	circle.Visible = true
 	circle.Parent = screenGui
 	return circle
@@ -492,8 +535,8 @@ local SkeletonConnections = {
 		{"Head","UpperTorso"}, {"UpperTorso","LowerTorso"},
 		{"LowerTorso","LeftUpperLeg"}, {"LeftUpperLeg","LeftLowerLeg"},
 		{"LowerTorso","RightUpperLeg"}, {"RightUpperLeg","RightLowerLeg"},
-		{"UpperTorso","LeftUpperArm"}, {"LeftUpperArm","LeftLowerArm"}, {"LeftLowerArm","LeftHand"},
-		{"UpperTorso","RightUpperArm"}, {"RightUpperArm","RightLowerArm"}, {"RightLowerArm","RightHand"}
+		{"UpperTorso","LeftUpperArm"}, {"LeftUpperArm","LeftLowerArm"},
+		{"UpperTorso","RightUpperArm"}, {"RightUpperArm","RightLowerArm"}
 	},
 	R6 = {
 		{"Head","Torso"},
@@ -513,13 +556,13 @@ end
 local function updateLine(line, from, to, color, thickness)
 	local delta = to - from
 	local distance = delta.Magnitude
-	if distance < 1 or distance > 800 then
+	if distance < 3 or distance > 250 then
 		line.Visible = false
 		return
 	end
 	local midpoint = (from + to) / 2
 	line.Position = UDim2.new(0, midpoint.X, 0, midpoint.Y)
-	line.Size = UDim2.new(0, distance, 0, thickness or 2)
+	line.Size = UDim2.new(0, math.clamp(distance, 1, 250), 0, thickness or 2)
 	line.Rotation = math.deg(math.atan2(delta.Y, delta.X))
 	line.BackgroundColor3 = color
 	line.Visible = true
@@ -545,8 +588,8 @@ local function updateSkeleton(key, char)
 		if p1 and p2 then
 			local s1, vis1 = Camera:WorldToViewportPoint(p1.Position)
 			local s2, vis2 = Camera:WorldToViewportPoint(p2.Position)
-			if vis1 and vis2 and s1.Z > 0 and s2.Z > 0 then
-				updateLine(line, Vector2.new(s1.X, s1.Y), Vector2.new(s2.X, s2.Y), SKELETON_COLOR, 1.8)
+			if vis1 and vis2 and s1.Z > 0.1 and s2.Z > 0.1 then
+				updateLine(line, Vector2.new(s1.X, s1.Y), Vector2.new(s2.X, s2.Y), SKELETON_COLOR, 2)
 			else
 				line.Visible = false
 			end
@@ -559,9 +602,10 @@ end
 local function ensureHighlight(key, char)
 	if not Highlights[key] then
 		local hl = Instance.new("Highlight")
-		hl.FillTransparency = 1
-		hl.OutlineTransparency = 0.15
+		hl.FillTransparency = 0.85
+		hl.OutlineTransparency = 0
 		hl.OutlineColor = OUTLINE_COLOR
+		hl.FillColor = OUTLINE_COLOR
 		hl.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
 		hl.Parent = char
 		Highlights[key] = hl
@@ -618,7 +662,9 @@ local function fireTrigger()
 	end)
 end
 
-RunService.RenderStepped:Connect(function()
+table.insert(connections, RunService.RenderStepped:Connect(function()
+	if not Running then return end
+
 	local viewportSize = Camera.ViewportSize
 	local center = Vector2.new(viewportSize.X / 2, viewportSize.Y / 2)
 	local mousePos = Vector2.new(Mouse.X, Mouse.Y)
@@ -710,7 +756,7 @@ RunService.RenderStepped:Connect(function()
 			end
 			local nameLabel = NameLabels[key]
 			nameLabel.Text = getDisplayName(target.isPlayer and target.key or rawName, target.isPlayer)
-			nameLabel.Position = UDim2.new(0, headScreen.X, 0, headScreen.Y - 20)
+			nameLabel.Position = UDim2.new(0, headScreen.X, 0, headScreen.Y - 22)
 			nameLabel.Visible = true
 		else
 			hideHighlight(key)
@@ -753,19 +799,20 @@ RunService.RenderStepped:Connect(function()
 	if Settings.TriggerbotEnabled and triggerTarget then
 		fireTrigger()
 	end
-end)
+end))
 
-UserInputService.InputBegan:Connect(function(input, gp)
+table.insert(connections, UserInputService.InputBegan:Connect(function(input, gp)
 	if gp then return end
 	if input.UserInputType == Enum.UserInputType.MouseButton2 then
 		HoldingRMB = true
 	end
-end)
-UserInputService.InputEnded:Connect(function(input)
+end))
+table.insert(connections, UserInputService.InputEnded:Connect(function(input)
 	if input.UserInputType == Enum.UserInputType.MouseButton2 then
 		HoldingRMB = false
 	end
-end)
+end))
 
-print("🚀 ESP FIXED + CLEANER AIM LOCK")
+print("🚀 CLEANER ESP + KILLSWITCH")
 print("Press Right Shift to open/close the menu")
+print("Press End to fully close")
