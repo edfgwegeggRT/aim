@@ -3,7 +3,7 @@
 ]]
 --[[
     SKELETON + FULL MODEL OUTLINE + AIMBOT + TRIGGERBOT + HUMANIZE MENU
-    → Cleaner ESP (better skeleton + stronger outline)
+    → Better skeleton ESP (from WA Universal ESP)
     → Killswitch (End key)
     → Saves settings
 ]]
@@ -530,25 +530,58 @@ local function createCircle()
 end
 local FOVCircle = createCircle()
 
-local SkeletonConnections = {
-	R15 = {
-		{"Head","UpperTorso"}, {"UpperTorso","LowerTorso"},
-		{"LowerTorso","LeftUpperLeg"}, {"LeftUpperLeg","LeftLowerLeg"},
-		{"LowerTorso","RightUpperLeg"}, {"RightUpperLeg","RightLowerLeg"},
-		{"UpperTorso","LeftUpperArm"}, {"LeftUpperArm","LeftLowerArm"},
-		{"UpperTorso","RightUpperArm"}, {"RightUpperArm","RightLowerArm"}
-	},
-	R6 = {
-		{"Head","Torso"},
-		{"Torso","Left Arm"}, {"Torso","Right Arm"},
-		{"Torso","Left Leg"}, {"Torso","Right Leg"}
+-- Better skeleton bone mapping (from WA Universal ESP)
+local function getBonePositions(character)
+	if not character then return nil end
+	
+	local bones = {
+		Head = character:FindFirstChild("Head"),
+		UpperTorso = character:FindFirstChild("UpperTorso") or character:FindFirstChild("Torso"),
+		LowerTorso = character:FindFirstChild("LowerTorso") or character:FindFirstChild("Torso"),
+		RootPart = character:FindFirstChild("HumanoidRootPart"),
+		
+		LeftUpperArm = character:FindFirstChild("LeftUpperArm") or character:FindFirstChild("Left Arm"),
+		LeftLowerArm = character:FindFirstChild("LeftLowerArm") or character:FindFirstChild("Left Arm"),
+		LeftHand = character:FindFirstChild("LeftHand") or character:FindFirstChild("Left Arm"),
+		
+		RightUpperArm = character:FindFirstChild("RightUpperArm") or character:FindFirstChild("Right Arm"),
+		RightLowerArm = character:FindFirstChild("RightLowerArm") or character:FindFirstChild("Right Arm"),
+		RightHand = character:FindFirstChild("RightHand") or character:FindFirstChild("Right Arm"),
+		
+		LeftUpperLeg = character:FindFirstChild("LeftUpperLeg") or character:FindFirstChild("Left Leg"),
+		LeftLowerLeg = character:FindFirstChild("LeftLowerLeg") or character:FindFirstChild("Left Leg"),
+		LeftFoot = character:FindFirstChild("LeftFoot") or character:FindFirstChild("Left Leg"),
+		
+		RightUpperLeg = character:FindFirstChild("RightUpperLeg") or character:FindFirstChild("Right Leg"),
+		RightLowerLeg = character:FindFirstChild("RightLowerLeg") or character:FindFirstChild("Right Leg"),
+		RightFoot = character:FindFirstChild("RightFoot") or character:FindFirstChild("Right Leg")
 	}
+	
+	if not (bones.Head and bones.UpperTorso) then return nil end
+	return bones
+end
+
+local SkeletonConnections = {
+	{"Head", "UpperTorso"},
+	{"UpperTorso", "LowerTorso"},
+	{"UpperTorso", "LeftUpperArm"},
+	{"LeftUpperArm", "LeftLowerArm"},
+	{"LeftLowerArm", "LeftHand"},
+	{"UpperTorso", "RightUpperArm"},
+	{"RightUpperArm", "RightLowerArm"},
+	{"RightLowerArm", "RightHand"},
+	{"LowerTorso", "LeftUpperLeg"},
+	{"LeftUpperLeg", "LeftLowerLeg"},
+	{"LeftLowerLeg", "LeftFoot"},
+	{"LowerTorso", "RightUpperLeg"},
+	{"RightUpperLeg", "RightLowerLeg"},
+	{"RightLowerLeg", "RightFoot"}
 }
 
 local function initSkeleton(key)
 	if SkeletonLines[key] then return end
 	SkeletonLines[key] = {}
-	for i = 1, #SkeletonConnections.R15 do
+	for i = 1, #SkeletonConnections do
 		SkeletonLines[key][i] = createLine()
 	end
 end
@@ -556,13 +589,13 @@ end
 local function updateLine(line, from, to, color, thickness)
 	local delta = to - from
 	local distance = delta.Magnitude
-	if distance < 3 or distance > 250 then
+	if distance < 2 or distance > 300 then
 		line.Visible = false
 		return
 	end
 	local midpoint = (from + to) / 2
 	line.Position = UDim2.new(0, midpoint.X, 0, midpoint.Y)
-	line.Size = UDim2.new(0, math.clamp(distance, 1, 250), 0, thickness or 2)
+	line.Size = UDim2.new(0, math.clamp(distance, 1, 300), 0, thickness or 2)
 	line.Rotation = math.deg(math.atan2(delta.Y, delta.X))
 	line.BackgroundColor3 = color
 	line.Visible = true
@@ -575,21 +608,32 @@ local function updateSkeleton(key, char)
 		for _, line in pairs(lines) do line.Visible = false end
 		return
 	end
-	local hum = char:FindFirstChildOfClass("Humanoid")
-	if not hum then
+
+	local bones = getBonePositions(char)
+	if not bones then
 		for _, line in pairs(lines) do line.Visible = false end
 		return
 	end
-	local conns = (hum.RigType == Enum.HumanoidRigType.R15) and SkeletonConnections.R15 or SkeletonConnections.R6
-	for i, conn in ipairs(conns) do
+
+	local screenBounds = Camera.ViewportSize
+	for i, conn in ipairs(SkeletonConnections) do
 		local line = lines[i]
-		local p1 = char:FindFirstChild(conn[1])
-		local p2 = char:FindFirstChild(conn[2])
+		local p1 = bones[conn[1]]
+		local p2 = bones[conn[2]]
 		if p1 and p2 then
-			local s1, vis1 = Camera:WorldToViewportPoint(p1.Position)
-			local s2, vis2 = Camera:WorldToViewportPoint(p2.Position)
-			if vis1 and vis2 and s1.Z > 0.1 and s2.Z > 0.1 then
-				updateLine(line, Vector2.new(s1.X, s1.Y), Vector2.new(s2.X, s2.Y), SKELETON_COLOR, 2)
+			local fromPos = p1.Position
+			local toPos = p2.Position
+			local s1, vis1 = Camera:WorldToViewportPoint(fromPos)
+			local s2, vis2 = Camera:WorldToViewportPoint(toPos)
+			
+			if vis1 and vis2 and s1.Z > 0 and s2.Z > 0 then
+				-- Extra screen bounds check
+				if s1.X >= 0 and s1.X <= screenBounds.X and s1.Y >= 0 and s1.Y <= screenBounds.Y and
+				   s2.X >= 0 and s2.X <= screenBounds.X and s2.Y >= 0 and s2.Y <= screenBounds.Y then
+					updateLine(line, Vector2.new(s1.X, s1.Y), Vector2.new(s2.X, s2.Y), SKELETON_COLOR, 1.8)
+				else
+					line.Visible = false
+				end
 			else
 				line.Visible = false
 			end
@@ -813,6 +857,6 @@ table.insert(connections, UserInputService.InputEnded:Connect(function(input)
 	end
 end))
 
-print("🚀 CLEANER ESP + KILLSWITCH")
+print("🚀 BETTER SKELETON ESP ADDED")
 print("Press Right Shift to open/close the menu")
 print("Press End to fully close")
