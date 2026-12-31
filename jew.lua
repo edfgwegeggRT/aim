@@ -5,7 +5,7 @@
 	SKELETON + FULL MODEL OUTLINE + AIMBOT + TRIGGERBOT + HUMANIZE MENU
 	→ Fixed ESP visibility (CoreGui fallback + reliable drawing)
 	→ Better skeleton ESP
-	→ HP bar + number (doubled for 200 HP)
+	→ HP (white) + Shield (blue) display
 	→ FOV slider (nil-safe)
 	→ Killswitch (End key)
 	→ Saves settings
@@ -552,6 +552,7 @@ local function createHealthText()
 	text.TextSize = 13
 	text.TextStrokeTransparency = 0.2
 	text.TextStrokeColor3 = Color3.new(0, 0, 0)
+	text.RichText = true
 	text.Visible = false
 	text.ZIndex = 15
 	text.Parent = screenGui
@@ -697,30 +698,54 @@ end
 local function updateHealth(key, char, headScreen)
 	local hum = char:FindFirstChildOfClass("Humanoid")
 	if not hum then return end
-	-- Double HP and max for 200 HP display
+
+	-- Try to find shield (common places)
+	local shieldValue = 0
+	local shieldObj = char:FindFirstChild("Shield") or char:FindFirstChild("Armor") or char:FindFirstChild("ShieldValue")
+	if shieldObj and (shieldObj:IsA("NumberValue") or shieldObj:IsA("IntValue")) then
+		shieldValue = shieldObj.Value
+	elseif hum:GetAttribute("Shield") then
+		shieldValue = hum:GetAttribute("Shield")
+	end
+
+	-- Double health for 200 HP display
 	local health = hum.Health * 2
 	local maxHealth = hum.MaxHealth * 2
 	local percent = math.clamp(health / maxHealth, 0, 1)
+
 	if not HealthBars[key] then
 		HealthBars[key] = createHealthBar()
 	end
 	if not HealthTexts[key] then
 		HealthTexts[key] = createHealthText()
 	end
+
 	local bar = HealthBars[key]
 	local text = HealthTexts[key]
+
 	local barHeight = 45
 	local barWidth = 5
 	local barX = headScreen.X - 35
 	local barY = headScreen.Y - 5
+
 	bar.Outline.Position = UDim2.new(0, barX, 0, barY)
 	bar.Outline.Size = UDim2.new(0, barWidth, 0, barHeight)
 	bar.Outline.Visible = true
 	bar.Fill.Size = UDim2.new(1, 0, percent, 0)
 	bar.Fill.Position = UDim2.new(0, 0, 1 - percent, 0)
 	bar.Fill.BackgroundColor3 = Color3.fromRGB(255 * (1 - percent), 255 * percent, 0)
-	text.Text = math.floor(health) .. " HP"
-	text.Position = UDim2.new(0, barX - 40, 0, barY + 12)
+
+	-- Display text: Health white, Shield blue
+	local displayText
+	if shieldValue > 0 then
+		displayText = string.format('<font color="#FFFFFF">%d HP</font>  <font color="#4A90E2">%d SH</font>', math.floor(health), math.floor(shieldValue))
+	else
+		-- shield = 0 → still show 0 SH + health
+		displayText = string.format('<font color="#FFFFFF">%d HP</font>  <font color="#4A90E2">0 SH</font>', math.floor(health))
+	end
+
+	text.Text = displayText
+	text.Position = UDim2.new(0, barX - 70, 0, barY + 12)
 	text.Visible = true
 end
 local function hideHealth(key)
@@ -912,7 +937,7 @@ table.insert(connections, UserInputService.InputEnded:Connect(function(input)
 		HoldingRMB = false
 	end
 end))
-print("🚀 ESP FIXED + LOADED (with FOV slider + 200 HP)")
+print("🚀 ESP FIXED + LOADED (FOV slider + White HP / Blue Shield)")
 print("Press Right Shift to open/close the menu")
 print("Press End to fully close")
 print("GUI parented to: " .. tostring(screenGui.Parent))
