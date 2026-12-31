@@ -3,6 +3,7 @@
 ]]
 --[[
     SKELETON + FULL MODEL OUTLINE + AIMBOT + TRIGGERBOT + HUMANIZE MENU
+    → Fixed ESP visibility (CoreGui fallback + reliable drawing)
     → Better skeleton ESP
     → HP bar + number
     → Killswitch (End key)
@@ -94,13 +95,28 @@ local function getHumanizeValues()
 	}
 end
 
+-- Reliable GUI parent
+local function getGuiParent()
+	local success, result = pcall(function()
+		if gethui then
+			return gethui()
+		end
+		return game:GetService("CoreGui")
+	end)
+	if success and result then
+		return result
+	end
+	return LocalPlayer:WaitForChild("PlayerGui")
+end
+
 local screenGui = Instance.new("ScreenGui")
-screenGui.Name = "ESPGui"
+screenGui.Name = "ESPGui_" .. tostring(math.random(1000,9999))
 screenGui.ResetOnSpawn = false
 screenGui.IgnoreGuiInset = true
 screenGui.DisplayOrder = 999999
 screenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
-screenGui.Parent = game:GetService("CoreGui")
+screenGui.Enabled = true
+screenGui.Parent = getGuiParent()
 
 local connections = {}
 
@@ -503,6 +519,7 @@ local function createLine()
 	line.BackgroundColor3 = SKELETON_COLOR
 	line.AnchorPoint = Vector2.new(0.5, 0.5)
 	line.Visible = false
+	line.ZIndex = 10
 	line.Parent = screenGui
 	return line
 end
@@ -512,10 +529,11 @@ local function createNameLabel()
 	name.BackgroundTransparency = 1
 	name.TextColor3 = Color3.new(1, 1, 1)
 	name.Font = Enum.Font.Code
-	name.TextSize = 13
-	name.TextStrokeTransparency = 0.2
+	name.TextSize = 14
+	name.TextStrokeTransparency = 0.1
 	name.TextStrokeColor3 = Color3.new(0, 0, 0)
 	name.Visible = false
+	name.ZIndex = 15
 	name.Parent = screenGui
 	return name
 end
@@ -525,6 +543,7 @@ local function createHealthBar()
 	outline.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
 	outline.BorderSizePixel = 0
 	outline.Visible = false
+	outline.ZIndex = 12
 	outline.Parent = screenGui
 
 	local fill = Instance.new("Frame")
@@ -540,26 +559,38 @@ local function createHealthText()
 	text.BackgroundTransparency = 1
 	text.TextColor3 = Color3.new(1, 1, 1)
 	text.Font = Enum.Font.Code
-	text.TextSize = 12
-	text.TextStrokeTransparency = 0.3
+	text.TextSize = 13
+	text.TextStrokeTransparency = 0.2
 	text.TextStrokeColor3 = Color3.new(0, 0, 0)
 	text.Visible = false
+	text.ZIndex = 15
 	text.Parent = screenGui
 	return text
 end
 
-local function createCircle()
-	local circle = Instance.new("ImageLabel")
+-- Simple FOV circle using a Frame
+local function createFOVCircle()
+	local circle = Instance.new("Frame")
 	circle.Size = UDim2.new(0, FOV_RADIUS * 2, 0, FOV_RADIUS * 2)
 	circle.BackgroundTransparency = 1
-	circle.Image = "rbxassetid://"
-	circle.ImageColor3 = OUTLINE_COLOR
-	circle.ImageTransparency = 0.75
+	circle.BorderSizePixel = 0
 	circle.Visible = true
+	circle.ZIndex = 5
 	circle.Parent = screenGui
+
+	local corner = Instance.new("UICorner")
+	corner.CornerRadius = UDim.new(1, 0)
+	corner.Parent = circle
+
+	local stroke = Instance.new("UIStroke")
+	stroke.Color = OUTLINE_COLOR
+	stroke.Thickness = 2
+	stroke.Transparency = 0.4
+	stroke.Parent = circle
+
 	return circle
 end
-local FOVCircle = createCircle()
+local FOVCircle = createFOVCircle()
 
 local function getBonePositions(character)
 	if not character then return nil end
@@ -619,13 +650,13 @@ end
 local function updateLine(line, from, to, color, thickness)
 	local delta = to - from
 	local distance = delta.Magnitude
-	if distance < 2 or distance > 300 then
+	if distance < 1 or distance > 400 then
 		line.Visible = false
 		return
 	end
 	local midpoint = (from + to) / 2
 	line.Position = UDim2.new(0, midpoint.X, 0, midpoint.Y)
-	line.Size = UDim2.new(0, math.clamp(distance, 1, 300), 0, thickness or 2)
+	line.Size = UDim2.new(0, math.clamp(distance, 1, 400), 0, thickness or 2)
 	line.Rotation = math.deg(math.atan2(delta.Y, delta.X))
 	line.BackgroundColor3 = color
 	line.Visible = true
@@ -657,9 +688,9 @@ local function updateSkeleton(key, char)
 			local s2, vis2 = Camera:WorldToViewportPoint(toPos)
 			
 			if vis1 and vis2 and s1.Z > 0 and s2.Z > 0 then
-				if s1.X >= 0 and s1.X <= screenBounds.X and s1.Y >= 0 and s1.Y <= screenBounds.Y and
-				   s2.X >= 0 and s2.X <= screenBounds.X and s2.Y >= 0 and s2.Y <= screenBounds.Y then
-					updateLine(line, Vector2.new(s1.X, s1.Y), Vector2.new(s2.X, s2.Y), SKELETON_COLOR, 1.8)
+				if s1.X >= -50 and s1.X <= screenBounds.X + 50 and s1.Y >= -50 and s1.Y <= screenBounds.Y + 50 and
+				   s2.X >= -50 and s2.X <= screenBounds.X + 50 and s2.Y >= -50 and s2.Y <= screenBounds.Y + 50 then
+					updateLine(line, Vector2.new(s1.X, s1.Y), Vector2.new(s2.X, s2.Y), SKELETON_COLOR, 2)
 				else
 					line.Visible = false
 				end
@@ -675,7 +706,7 @@ end
 local function ensureHighlight(key, char)
 	if not Highlights[key] then
 		local hl = Instance.new("Highlight")
-		hl.FillTransparency = 0.85
+		hl.FillTransparency = 0.7
 		hl.OutlineTransparency = 0
 		hl.OutlineColor = OUTLINE_COLOR
 		hl.FillColor = OUTLINE_COLOR
@@ -711,10 +742,10 @@ local function updateHealth(key, char, headScreen)
 	local bar = HealthBars[key]
 	local text = HealthTexts[key]
 
-	local barHeight = 40
-	local barWidth = 4
-	local barX = headScreen.X - 30
-	local barY = headScreen.Y - 10
+	local barHeight = 45
+	local barWidth = 5
+	local barX = headScreen.X - 35
+	local barY = headScreen.Y - 5
 
 	bar.Outline.Position = UDim2.new(0, barX, 0, barY)
 	bar.Outline.Size = UDim2.new(0, barWidth, 0, barHeight)
@@ -725,7 +756,7 @@ local function updateHealth(key, char, headScreen)
 	bar.Fill.BackgroundColor3 = Color3.fromRGB(255 * (1 - percent), 255 * percent, 0)
 
 	text.Text = math.floor(health) .. " HP"
-	text.Position = UDim2.new(0, barX - 35, 0, barY + 10)
+	text.Position = UDim2.new(0, barX - 40, 0, barY + 12)
 	text.Visible = true
 end
 
@@ -783,144 +814,150 @@ end
 table.insert(connections, RunService.RenderStepped:Connect(function()
 	if not Running then return end
 
-	local viewportSize = Camera.ViewportSize
-	local center = Vector2.new(viewportSize.X / 2, viewportSize.Y / 2)
-	local mousePos = Vector2.new(Mouse.X, Mouse.Y)
-	local camPos = Camera.CFrame.Position
+	local ok, err = pcall(function()
+		local viewportSize = Camera.ViewportSize
+		local center = Vector2.new(viewportSize.X / 2, viewportSize.Y / 2)
+		local mousePos = Vector2.new(Mouse.X, Mouse.Y)
+		local camPos = Camera.CFrame.Position
 
-	if LocalPlayer.Character then
-		rayParams.FilterDescendantsInstances = {LocalPlayer.Character}
-	end
-
-	FOVCircle.Visible = Settings.ESPEnabled
-	if Settings.ESPEnabled then
-		FOVCircle.Position = UDim2.new(0, center.X - FOV_RADIUS, 0, center.Y - FOV_RADIUS)
-	end
-
-	local closestAimPos = nil
-	local closestDist = FOV_RADIUS
-	local triggerTarget = false
-
-	local targets = {}
-
-	for _, plr in ipairs(Players:GetPlayers()) do
-		if plr ~= LocalPlayer and plr.Character then
-			table.insert(targets, {char = plr.Character, name = plr.Name, display = plr.DisplayName, key = plr, isPlayer = true})
-		end
-	end
-
-	for _, obj in ipairs(workspace:GetChildren()) do
-		if obj:IsA("Model") and obj:FindFirstChildOfClass("Humanoid") and obj:FindFirstChild("Head") and obj:FindFirstChild("HumanoidRootPart") then
-			local isPlayer = false
-			for _, plr in ipairs(Players:GetPlayers()) do
-				if plr.Character == obj then isPlayer = true break end
-			end
-			if not isPlayer then
-				table.insert(targets, {char = obj, name = obj.Name, display = obj.Name, key = obj, isPlayer = false})
-			end
-		end
-	end
-
-	for _, target in ipairs(targets) do
-		local char = target.char
-		local rawName = target.name
-		local key = target.key
-
-		if ExcludedUsernames[string.lower(rawName)] then
-			hideHighlight(key)
-			for _, line in pairs(SkeletonLines[key] or {}) do line.Visible = false end
-			if NameLabels[key] then NameLabels[key].Visible = false end
-			hideHealth(key)
-			continue
+		if LocalPlayer.Character then
+			rayParams.FilterDescendantsInstances = {LocalPlayer.Character}
 		end
 
-		local hum = char:FindFirstChildOfClass("Humanoid")
-		local head = char:FindFirstChild("Head")
-		if not (hum and head and hum.Health > 0) then
-			hideHighlight(key)
-			if Settings.ESPEnabled then updateSkeleton(key, char) end
-			if NameLabels[key] then NameLabels[key].Visible = false end
-			hideHealth(key)
-			continue
-		end
-
-		local headScreen, headVisible = Camera:WorldToViewportPoint(head.Position)
-		if not headVisible or headScreen.Z <= 0 then
-			hideHighlight(key)
-			if Settings.ESPEnabled then updateSkeleton(key, char) end
-			if NameLabels[key] then NameLabels[key].Visible = false end
-			hideHealth(key)
-			continue
-		end
-
-		local aimPos = getAimPosition(char, head)
-		local aimClear = hasClearLOS(camPos, aimPos, char)
-
-		if aimClear then
-			local distToMouse = (Vector2.new(headScreen.X, headScreen.Y) - mousePos).Magnitude
-			if distToMouse < closestDist then
-				closestDist = distToMouse
-				closestAimPos = aimPos
-			end
-			if distToMouse < 40 then
-				triggerTarget = true
-			end
-		end
-
+		FOVCircle.Visible = Settings.ESPEnabled
 		if Settings.ESPEnabled then
-			ensureHighlight(key, char)
-			initSkeleton(key)
-			updateSkeleton(key, char)
-			updateHealth(key, char, headScreen)
+			FOVCircle.Position = UDim2.new(0, center.X - FOV_RADIUS, 0, center.Y - FOV_RADIUS)
+		end
 
-			if not NameLabels[key] then
-				NameLabels[key] = createNameLabel()
+		local closestAimPos = nil
+		local closestDist = FOV_RADIUS
+		local triggerTarget = false
+
+		local targets = {}
+
+		for _, plr in ipairs(Players:GetPlayers()) do
+			if plr ~= LocalPlayer and plr.Character then
+				table.insert(targets, {char = plr.Character, name = plr.Name, display = plr.DisplayName, key = plr, isPlayer = true})
 			end
-			local nameLabel = NameLabels[key]
-			nameLabel.Text = getDisplayName(target.isPlayer and target.key or rawName, target.isPlayer)
-			nameLabel.Position = UDim2.new(0, headScreen.X, 0, headScreen.Y - 22)
-			nameLabel.Visible = true
+		end
+
+		for _, obj in ipairs(workspace:GetChildren()) do
+			if obj:IsA("Model") and obj:FindFirstChildOfClass("Humanoid") and obj:FindFirstChild("Head") and obj:FindFirstChild("HumanoidRootPart") then
+				local isPlayer = false
+				for _, plr in ipairs(Players:GetPlayers()) do
+					if plr.Character == obj then isPlayer = true break end
+				end
+				if not isPlayer then
+					table.insert(targets, {char = obj, name = obj.Name, display = obj.Name, key = obj, isPlayer = false})
+				end
+			end
+		end
+
+		for _, target in ipairs(targets) do
+			local char = target.char
+			local rawName = target.name
+			local key = target.key
+
+			if ExcludedUsernames[string.lower(rawName)] then
+				hideHighlight(key)
+				for _, line in pairs(SkeletonLines[key] or {}) do line.Visible = false end
+				if NameLabels[key] then NameLabels[key].Visible = false end
+				hideHealth(key)
+				continue
+			end
+
+			local hum = char:FindFirstChildOfClass("Humanoid")
+			local head = char:FindFirstChild("Head")
+			if not (hum and head and hum.Health > 0) then
+				hideHighlight(key)
+				if Settings.ESPEnabled then updateSkeleton(key, char) end
+				if NameLabels[key] then NameLabels[key].Visible = false end
+				hideHealth(key)
+				continue
+			end
+
+			local headScreen, headVisible = Camera:WorldToViewportPoint(head.Position)
+			if not headVisible or headScreen.Z <= 0 then
+				hideHighlight(key)
+				if Settings.ESPEnabled then updateSkeleton(key, char) end
+				if NameLabels[key] then NameLabels[key].Visible = false end
+				hideHealth(key)
+				continue
+			end
+
+			local aimPos = getAimPosition(char, head)
+			local aimClear = hasClearLOS(camPos, aimPos, char)
+
+			if aimClear then
+				local distToMouse = (Vector2.new(headScreen.X, headScreen.Y) - mousePos).Magnitude
+				if distToMouse < closestDist then
+					closestDist = distToMouse
+					closestAimPos = aimPos
+				end
+				if distToMouse < 40 then
+					triggerTarget = true
+				end
+			end
+
+			if Settings.ESPEnabled then
+				ensureHighlight(key, char)
+				initSkeleton(key)
+				updateSkeleton(key, char)
+				updateHealth(key, char, headScreen)
+
+				if not NameLabels[key] then
+					NameLabels[key] = createNameLabel()
+				end
+				local nameLabel = NameLabels[key]
+				nameLabel.Text = getDisplayName(target.isPlayer and target.key or rawName, target.isPlayer)
+				nameLabel.Position = UDim2.new(0, headScreen.X, 0, headScreen.Y - 25)
+				nameLabel.Visible = true
+			else
+				hideHighlight(key)
+				for _, line in pairs(SkeletonLines[key] or {}) do line.Visible = false end
+				if NameLabels[key] then NameLabels[key].Visible = false end
+				hideHealth(key)
+			end
+		end
+
+		if Settings.AimbotEnabled and HoldingRMB and closestAimPos then
+			local humanAim = getHumanizedAim(closestAimPos)
+			local targetCF = CFrame.new(Camera.CFrame.Position, humanAim)
+			local lerpAmount = math.clamp(1 - Settings.AimSmoothness * 0.85, 0.08, 1)
+			Camera.CFrame = Camera.CFrame:Lerp(targetCF, lerpAmount)
+
+			if not Beam then
+				Beam = Instance.new("Beam")
+				Att0 = Instance.new("Attachment", workspace.Terrain)
+				Att1 = Instance.new("Attachment", workspace.Terrain)
+				Beam.Attachment0 = Att0
+				Beam.Attachment1 = Att1
+				Beam.Color = ColorSequence.new(OUTLINE_COLOR)
+				Beam.Width0 = 0.15
+				Beam.Width1 = 0.15
+				Beam.FaceCamera = true
+				Beam.Transparency = NumberSequence.new(0.4)
+				Beam.LightEmission = 1
+				Beam.Parent = workspace.Terrain
+			end
+			Att0.WorldPosition = Camera.CFrame.Position
+			Att1.WorldPosition = humanAim
 		else
-			hideHighlight(key)
-			for _, line in pairs(SkeletonLines[key] or {}) do line.Visible = false end
-			if NameLabels[key] then NameLabels[key].Visible = false end
-			hideHealth(key)
+			if Beam then
+				Beam:Destroy()
+				Att0:Destroy()
+				Att1:Destroy()
+				Beam, Att0, Att1 = nil, nil, nil
+			end
 		end
-	end
 
-	if Settings.AimbotEnabled and HoldingRMB and closestAimPos then
-		local humanAim = getHumanizedAim(closestAimPos)
-		local targetCF = CFrame.new(Camera.CFrame.Position, humanAim)
-		local lerpAmount = math.clamp(1 - Settings.AimSmoothness * 0.85, 0.08, 1)
-		Camera.CFrame = Camera.CFrame:Lerp(targetCF, lerpAmount)
-
-		if not Beam then
-			Beam = Instance.new("Beam")
-			Att0 = Instance.new("Attachment", workspace.Terrain)
-			Att1 = Instance.new("Attachment", workspace.Terrain)
-			Beam.Attachment0 = Att0
-			Beam.Attachment1 = Att1
-			Beam.Color = ColorSequence.new(OUTLINE_COLOR)
-			Beam.Width0 = 0.15
-			Beam.Width1 = 0.15
-			Beam.FaceCamera = true
-			Beam.Transparency = NumberSequence.new(0.4)
-			Beam.LightEmission = 1
-			Beam.Parent = workspace.Terrain
+		if Settings.TriggerbotEnabled and triggerTarget then
+			fireTrigger()
 		end
-		Att0.WorldPosition = Camera.CFrame.Position
-		Att1.WorldPosition = humanAim
-	else
-		if Beam then
-			Beam:Destroy()
-			Att0:Destroy()
-			Att1:Destroy()
-			Beam, Att0, Att1 = nil, nil, nil
-		end
-	end
+	end)
 
-	if Settings.TriggerbotEnabled and triggerTarget then
-		fireTrigger()
+	if not ok then
+		warn("ESP loop error: " .. tostring(err))
 	end
 end))
 
@@ -936,6 +973,7 @@ table.insert(connections, UserInputService.InputEnded:Connect(function(input)
 	end
 end))
 
-print("🚀 HP BAR + NUMBER ADDED")
+print("🚀 ESP FIXED + LOADED")
 print("Press Right Shift to open/close the menu")
 print("Press End to fully close")
+print("GUI parented to: " .. tostring(screenGui.Parent))
