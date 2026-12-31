@@ -5,8 +5,9 @@
     SKELETON + FULL MODEL OUTLINE + AIMBOT + TRIGGERBOT + HUMANIZE MENU
     → Fixed ESP visibility (CoreGui fallback + reliable drawing)
     → Better skeleton ESP
-    → HP bar + number
+    → HP bar + number (200 HP)
     → Killswitch (End key)
+    → FOV slider
     → Saves settings
 ]]
 local Players          = game:GetService("Players")
@@ -34,6 +35,7 @@ local Settings = {
 	TriggerDelay = 0.08,
 	AimPriority = "Neck",
 	ExcludeText = "",
+	FOV = 350,
 }
 
 local UIVisible = false
@@ -143,8 +145,8 @@ end
 
 -- Menu
 local uiFrame = Instance.new("Frame")
-uiFrame.Size = UDim2.new(0, 280, 0, 490)
-uiFrame.Position = UDim2.new(0.5, -140, 0.5, -245)
+uiFrame.Size = UDim2.new(0, 280, 0, 540)
+uiFrame.Position = UDim2.new(0.5, -140, 0.5, -270)
 uiFrame.BackgroundColor3 = Color3.fromRGB(15, 15, 15)
 uiFrame.BorderSizePixel = 0
 uiFrame.Visible = false
@@ -366,9 +368,40 @@ local fillCorner = Instance.new("UICorner")
 fillCorner.CornerRadius = UDim.new(0, 6)
 fillCorner.Parent = barFill
 
+local fovLabel = Instance.new("TextLabel")
+fovLabel.Size = UDim2.new(1, 0, 0, 16)
+fovLabel.Position = UDim2.new(0, 0, 0, 380)
+fovLabel.BackgroundTransparency = 1
+fovLabel.Text = "FOV: 350"
+fovLabel.TextColor3 = Color3.fromRGB(200, 200, 200)
+fovLabel.Font = Enum.Font.Code
+fovLabel.TextSize = 12
+fovLabel.Parent = uiFrame
+
+local fovBarBG = Instance.new("Frame")
+fovBarBG.Size = UDim2.new(0.9, 0, 0, 16)
+fovBarBG.Position = UDim2.new(0.05, 0, 0, 398)
+fovBarBG.BackgroundColor3 = Color3.fromRGB(35, 35, 35)
+fovBarBG.BorderSizePixel = 0
+fovBarBG.Parent = uiFrame
+
+local fovCorner = Instance.new("UICorner")
+fovCorner.CornerRadius = UDim.new(0, 6)
+fovCorner.Parent = fovBarBG
+
+local fovFill = Instance.new("Frame")
+fovFill.Size = UDim2.new(0.44, 0, 1, 0)
+fovFill.BackgroundColor3 = Color3.fromRGB(80, 140, 220)
+fovFill.BorderSizePixel = 0
+fovFill.Parent = fovBarBG
+
+local fovFillCorner = Instance.new("UICorner")
+fovFillCorner.CornerRadius = UDim.new(0, 6)
+fovFillCorner.Parent = fovFill
+
 local killBtn = Instance.new("TextButton")
 killBtn.Size = UDim2.new(0.9, 0, 0, 28)
-killBtn.Position = UDim2.new(0.05, 0, 0, 385)
+killBtn.Position = UDim2.new(0.05, 0, 0, 430)
 killBtn.BackgroundColor3 = Color3.fromRGB(180, 40, 40)
 killBtn.Text = "KILL SWITCH (or press End)"
 killBtn.TextColor3 = Color3.new(1, 1, 1)
@@ -403,11 +436,21 @@ local function updateHumanizeUI()
 	local g = 1 - Settings.HumanizeLevel
 	barFill.BackgroundColor3 = Color3.fromRGB(255 * g, 180 * (1 - g) + 60, 70)
 end
+
+local function updateFOVUI()
+	local percent = math.clamp(Settings.FOV / 800, 0, 1)
+	fovFill.Size = UDim2.new(percent, 0, 1, 0)
+	fovLabel.Text = "FOV: " .. math.floor(Settings.FOV)
+	FOVCircle.Size = UDim2.new(0, Settings.FOV * 2, 0, Settings.FOV * 2)
+end
+
 updateSmoothUI()
 updateHumanizeUI()
+updateFOVUI()
 
 local draggingSmooth = false
 local draggingHuman = false
+local draggingFOV = false
 
 smoothBarBG.InputBegan:Connect(function(input)
 	if input.UserInputType == Enum.UserInputType.MouseButton1 then
@@ -419,10 +462,16 @@ barBG.InputBegan:Connect(function(input)
 		draggingHuman = true
 	end
 end)
+fovBarBG.InputBegan:Connect(function(input)
+	if input.UserInputType == Enum.UserInputType.MouseButton1 then
+		draggingFOV = true
+	end
+end)
 UserInputService.InputEnded:Connect(function(input)
 	if input.UserInputType == Enum.UserInputType.MouseButton1 then
 		draggingSmooth = false
 		draggingHuman = false
+		draggingFOV = false
 		saveSettings()
 	end
 end)
@@ -431,6 +480,14 @@ table.insert(connections, RunService.RenderStepped:Connect(function()
 	if not Running then return end
 	if UIVisible then
 		local mouseX = Mouse.X
+		if draggingFOV then
+			local barPos = fovBarBG.AbsolutePosition.X
+			local barSize = fovBarBG.AbsoluteSize.X
+			local percent = math.clamp((mouseX - barPos) / barSize, 0, 1)
+			Settings.FOV = math.floor(percent * 800)
+			if Settings.FOV < 50 then Settings.FOV = 50 end
+			updateFOVUI()
+		end
 		if draggingSmooth then
 			local barPos = smoothBarBG.AbsolutePosition.X
 			local barSize = smoothBarBG.AbsoluteSize.X
@@ -571,7 +628,7 @@ end
 -- Simple FOV circle using a Frame
 local function createFOVCircle()
 	local circle = Instance.new("Frame")
-	circle.Size = UDim2.new(0, FOV_RADIUS * 2, 0, FOV_RADIUS * 2)
+	circle.Size = UDim2.new(0, Settings.FOV * 2, 0, Settings.FOV * 2)
 	circle.BackgroundTransparency = 1
 	circle.BorderSizePixel = 0
 	circle.Visible = true
@@ -755,7 +812,7 @@ local function updateHealth(key, char, headScreen)
 	bar.Fill.Position = UDim2.new(0, 0, 1 - percent, 0)
 	bar.Fill.BackgroundColor3 = Color3.fromRGB(255 * (1 - percent), 255 * percent, 0)
 
-	text.Text = math.floor(health) .. " HP"
+	text.Text = math.floor(health * 2) .. " HP"
 	text.Position = UDim2.new(0, barX - 40, 0, barY + 12)
 	text.Visible = true
 end
@@ -826,11 +883,11 @@ table.insert(connections, RunService.RenderStepped:Connect(function()
 
 		FOVCircle.Visible = Settings.ESPEnabled
 		if Settings.ESPEnabled then
-			FOVCircle.Position = UDim2.new(0, center.X - FOV_RADIUS, 0, center.Y - FOV_RADIUS)
+			FOVCircle.Position = UDim2.new(0, center.X - Settings.FOV, 0, center.Y - Settings.FOV)
 		end
 
 		local closestAimPos = nil
-		local closestDist = FOV_RADIUS
+		local closestDist = Settings.FOV
 		local triggerTarget = false
 
 		local targets = {}
