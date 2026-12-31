@@ -1,7 +1,7 @@
 --[[
 	WARNING: Heads up! This script has not been verified by ScriptBlox. Use at your own risk!
 ]]
--- Minimal ESP + Aimbot (no killswitch)
+-- ESP + Aimbot with reliable menu
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
@@ -11,6 +11,12 @@ local Mouse = LocalPlayer:GetMouse()
 
 local HoldingRMB = false
 local FOV_RADIUS = 400
+local MenuOpen = false
+
+local Settings = {
+	ESP = true,
+	Aimbot = true,
+}
 
 local function getGuiParent()
 	local ok, result = pcall(function()
@@ -28,15 +34,63 @@ screenGui.DisplayOrder = 999999
 screenGui.Enabled = true
 screenGui.Parent = getGuiParent()
 
-local loadLabel = Instance.new("TextLabel")
-loadLabel.Size = UDim2.new(0, 180, 0, 25)
-loadLabel.Position = UDim2.new(0, 10, 0, 10)
-loadLabel.BackgroundColor3 = Color3.fromRGB(0, 200, 0)
-loadLabel.TextColor3 = Color3.new(1,1,1)
-loadLabel.Text = "ESP ACTIVE"
-loadLabel.Font = Enum.Font.GothamBold
-loadLabel.TextSize = 12
-loadLabel.Parent = screenGui
+-- Menu
+local menu = Instance.new("Frame")
+menu.Size = UDim2.new(0, 200, 0, 120)
+menu.Position = UDim2.new(0.5, -100, 0.5, -60)
+menu.BackgroundColor3 = Color3.fromRGB(20, 20, 20)
+menu.BorderSizePixel = 0
+menu.Visible = false
+menu.Active = true
+menu.Draggable = true
+menu.Parent = screenGui
+
+local corner = Instance.new("UICorner")
+corner.CornerRadius = UDim.new(0, 8)
+corner.Parent = menu
+
+local title = Instance.new("TextLabel")
+title.Size = UDim2.new(1, 0, 0, 25)
+title.BackgroundTransparency = 1
+title.Text = "Menu (Right Shift)"
+title.TextColor3 = Color3.new(1,1,1)
+title.Font = Enum.Font.GothamBold
+title.TextSize = 14
+title.Parent = menu
+
+local espBtn = Instance.new("TextButton")
+espBtn.Size = UDim2.new(0.9, 0, 0, 28)
+espBtn.Position = UDim2.new(0.05, 0, 0, 35)
+espBtn.BackgroundColor3 = Color3.fromRGB(50, 160, 80)
+espBtn.Text = "ESP: ON"
+espBtn.TextColor3 = Color3.new(1,1,1)
+espBtn.Font = Enum.Font.Gotham
+espBtn.TextSize = 13
+espBtn.Parent = menu
+Instance.new("UICorner", espBtn).CornerRadius = UDim.new(0, 6)
+
+local aimBtn = Instance.new("TextButton")
+aimBtn.Size = UDim2.new(0.9, 0, 0, 28)
+aimBtn.Position = UDim2.new(0.05, 0, 0, 70)
+aimBtn.BackgroundColor3 = Color3.fromRGB(50, 160, 80)
+aimBtn.Text = "Aimbot: ON"
+aimBtn.TextColor3 = Color3.new(1,1,1)
+aimBtn.Font = Enum.Font.Gotham
+aimBtn.TextSize = 13
+aimBtn.Parent = menu
+Instance.new("UICorner", aimBtn).CornerRadius = UDim.new(0, 6)
+
+espBtn.MouseButton1Click:Connect(function()
+	Settings.ESP = not Settings.ESP
+	espBtn.Text = "ESP: " .. (Settings.ESP and "ON" or "OFF")
+	espBtn.BackgroundColor3 = Settings.ESP and Color3.fromRGB(50, 160, 80) or Color3.fromRGB(80, 80, 80)
+end)
+
+aimBtn.MouseButton1Click:Connect(function()
+	Settings.Aimbot = not Settings.Aimbot
+	aimBtn.Text = "Aimbot: " .. (Settings.Aimbot and "ON" or "OFF")
+	aimBtn.BackgroundColor3 = Settings.Aimbot and Color3.fromRGB(50, 160, 80) or Color3.fromRGB(80, 80, 80)
+end)
 
 local SkeletonLines = {}
 local Highlights = {}
@@ -141,7 +195,7 @@ local function ensureHL(key, char)
 		hl.Parent = char
 		Highlights[key] = hl
 	end
-	Highlights[key].Enabled = true
+	Highlights[key].Enabled = Settings.ESP
 	Highlights[key].Adornee = char
 end
 
@@ -164,13 +218,19 @@ RunService.RenderStepped:Connect(function()
 		local hs, vis = Camera:WorldToViewportPoint(head.Position)
 		if not vis or hs.Z <= 0 then continue end
 
-		ensureHL(plr, char)
-		initSkel(plr)
-		updateSkel(plr, char)
-		if not NameLabels[plr] then NameLabels[plr] = createName() end
-		NameLabels[plr].Text = plr.DisplayName or plr.Name
-		NameLabels[plr].Position = UDim2.new(0, hs.X, 0, hs.Y - 22)
-		NameLabels[plr].Visible = true
+		if Settings.ESP then
+			ensureHL(plr, char)
+			initSkel(plr)
+			updateSkel(plr, char)
+			if not NameLabels[plr] then NameLabels[plr] = createName() end
+			NameLabels[plr].Text = plr.DisplayName or plr.Name
+			NameLabels[plr].Position = UDim2.new(0, hs.X, 0, hs.Y - 22)
+			NameLabels[plr].Visible = true
+		else
+			if Highlights[plr] then Highlights[plr].Enabled = false end
+			for _, l in pairs(SkeletonLines[plr] or {}) do l.Visible = false end
+			if NameLabels[plr] then NameLabels[plr].Visible = false end
+		end
 
 		local dist = (Vector2.new(hs.X, hs.Y) - mousePos).Magnitude
 		if dist < closestDist then
@@ -192,15 +252,21 @@ RunService.RenderStepped:Connect(function()
 			local hs, vis = Camera:WorldToViewportPoint(head.Position)
 			if not vis or hs.Z <= 0 then continue end
 
-			ensureHL(obj, obj)
-			initSkel(obj)
-			updateSkel(obj, obj)
-			if not NameLabels[obj] then NameLabels[obj] = createName() end
-			local n = obj.Name
-			if n:sub(1,4) == "Bot_" then n = n:sub(5) end
-			NameLabels[obj].Text = n
-			NameLabels[obj].Position = UDim2.new(0, hs.X, 0, hs.Y - 22)
-			NameLabels[obj].Visible = true
+			if Settings.ESP then
+				ensureHL(obj, obj)
+				initSkel(obj)
+				updateSkel(obj, obj)
+				if not NameLabels[obj] then NameLabels[obj] = createName() end
+				local n = obj.Name
+				if n:sub(1,4) == "Bot_" then n = n:sub(5) end
+				NameLabels[obj].Text = n
+				NameLabels[obj].Position = UDim2.new(0, hs.X, 0, hs.Y - 22)
+				NameLabels[obj].Visible = true
+			else
+				if Highlights[obj] then Highlights[obj].Enabled = false end
+				for _, l in pairs(SkeletonLines[obj] or {}) do l.Visible = false end
+				if NameLabels[obj] then NameLabels[obj].Visible = false end
+			end
 
 			local dist = (Vector2.new(hs.X, hs.Y) - mousePos).Magnitude
 			if dist < closestDist then
@@ -210,22 +276,27 @@ RunService.RenderStepped:Connect(function()
 		end
 	end
 
-	if HoldingRMB and closest then
+	if Settings.Aimbot and HoldingRMB and closest then
 		local cf = CFrame.new(Camera.CFrame.Position, closest)
 		Camera.CFrame = Camera.CFrame:Lerp(cf, 0.45)
 	end
 end)
 
 UserInputService.InputBegan:Connect(function(input, gp)
+	if input.KeyCode == Enum.KeyCode.RightShift then
+		MenuOpen = not MenuOpen
+		menu.Visible = MenuOpen
+	end
 	if gp then return end
 	if input.UserInputType == Enum.UserInputType.MouseButton2 then
 		HoldingRMB = true
 	end
 end)
+
 UserInputService.InputEnded:Connect(function(input)
 	if input.UserInputType == Enum.UserInputType.MouseButton2 then
 		HoldingRMB = false
 	end
 end)
 
-print("ESP LOADED (no killswitch)")
+print("ESP LOADED - Press Right Shift to open menu")
