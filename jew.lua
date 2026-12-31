@@ -6,7 +6,7 @@
 	→ Fixed ESP visibility (CoreGui fallback + reliable drawing)
 	→ Better skeleton ESP
 	→ HP bar + number (doubled for 200 HP)
-	→ FOV slider
+	→ FOV slider (nil-safe)
 	→ Killswitch (End key)
 	→ Saves settings
 ]]
@@ -341,7 +341,7 @@ local fovCorner = Instance.new("UICorner")
 fovCorner.CornerRadius = UDim.new(0, 6)
 fovCorner.Parent = fovBarBG
 local fovFill = Instance.new("Frame")
-fovFill.Size = UDim2.new(math.clamp(Settings.FOVRadius / 800, 0, 1), 0, 1, 0)
+fovFill.Size = UDim2.new(math.clamp((Settings.FOVRadius or 350) / 800, 0, 1), 0, 1, 0)
 fovFill.BackgroundColor3 = Color3.fromRGB(220, 140, 80)
 fovFill.BorderSizePixel = 0
 fovFill.Parent = fovBarBG
@@ -371,18 +371,22 @@ hint.Font = Enum.Font.Code
 hint.TextSize = 11
 hint.Parent = uiFrame
 local function updateSmoothUI()
+	if not smoothLabel or not smoothFill then return end
 	smoothLabel.Text = string.format("Aim Smoothness: %d%%", math.floor(Settings.AimSmoothness * 100))
 	smoothFill.Size = UDim2.new(Settings.AimSmoothness, 0, 1, 0)
 end
 local function updateHumanizeUI()
+	if not delayLabel or not barFill then return end
 	delayLabel.Text = string.format("Humanize: %d%%", math.floor(Settings.HumanizeLevel * 100))
 	barFill.Size = UDim2.new(Settings.HumanizeLevel, 0, 1, 0)
 	local g = 1 - Settings.HumanizeLevel
 	barFill.BackgroundColor3 = Color3.fromRGB(255 * g, 180 * (1 - g) + 60, 70)
 end
 local function updateFOVUI()
-	fovLabel.Text = string.format("FOV Radius: %d", math.floor(Settings.FOVRadius))
-	fovFill.Size = UDim2.new(math.clamp(Settings.FOVRadius / 800, 0, 1), 0, 1, 0)
+	if not fovLabel or not fovFill then return end
+	local radius = Settings.FOVRadius or 350
+	fovLabel.Text = string.format("FOV Radius: %d", math.floor(radius))
+	fovFill.Size = UDim2.new(math.clamp(radius / 800, 0, 1), 0, 1, 0)
 end
 updateSmoothUI()
 updateHumanizeUI()
@@ -420,23 +424,29 @@ table.insert(connections, RunService.RenderStepped:Connect(function()
 		if draggingSmooth then
 			local barPos = smoothBarBG.AbsolutePosition.X
 			local barSize = smoothBarBG.AbsoluteSize.X
-			local percent = math.clamp((mouseX - barPos) / barSize, 0, 1)
-			Settings.AimSmoothness = percent
-			updateSmoothUI()
+			if barSize > 0 then
+				local percent = math.clamp((mouseX - barPos) / barSize, 0, 1)
+				Settings.AimSmoothness = percent
+				updateSmoothUI()
+			end
 		end
 		if draggingHuman then
 			local barPos = barBG.AbsolutePosition.X
 			local barSize = barBG.AbsoluteSize.X
-			local percent = math.clamp((mouseX - barPos) / barSize, 0, 1)
-			Settings.HumanizeLevel = percent
-			updateHumanizeUI()
+			if barSize > 0 then
+				local percent = math.clamp((mouseX - barPos) / barSize, 0, 1)
+				Settings.HumanizeLevel = percent
+				updateHumanizeUI()
+			end
 		end
 		if draggingFOV then
 			local barPos = fovBarBG.AbsolutePosition.X
 			local barSize = fovBarBG.AbsoluteSize.X
-			local percent = math.clamp((mouseX - barPos) / barSize, 0, 1)
-			Settings.FOVRadius = math.clamp(percent * 800, 50, 800)
-			updateFOVUI()
+			if barSize > 0 then
+				local percent = math.clamp((mouseX - barPos) / barSize, 0, 1)
+				Settings.FOVRadius = math.clamp(percent * 800, 50, 800)
+				updateFOVUI()
+			end
 		end
 	end
 end))
@@ -550,7 +560,8 @@ end
 -- Simple FOV circle using a Frame
 local function createFOVCircle()
 	local circle = Instance.new("Frame")
-	circle.Size = UDim2.new(0, Settings.FOVRadius * 2, 0, Settings.FOVRadius * 2)
+	local radius = Settings.FOVRadius or 350
+	circle.Size = UDim2.new(0, radius * 2, 0, radius * 2)
 	circle.BackgroundTransparency = 1
 	circle.BorderSizePixel = 0
 	circle.Visible = true
@@ -769,12 +780,13 @@ table.insert(connections, RunService.RenderStepped:Connect(function()
 			rayParams.FilterDescendantsInstances = {LocalPlayer.Character}
 		end
 		FOVCircle.Visible = Settings.ESPEnabled
-		if Settings.ESPEnabled then
-			FOVCircle.Size = UDim2.new(0, Settings.FOVRadius * 2, 0, Settings.FOVRadius * 2)
-			FOVCircle.Position = UDim2.new(0, center.X - Settings.FOVRadius, 0, center.Y - Settings.FOVRadius)
+		if Settings.ESPEnabled and FOVCircle then
+			local radius = Settings.FOVRadius or 350
+			FOVCircle.Size = UDim2.new(0, radius * 2, 0, radius * 2)
+			FOVCircle.Position = UDim2.new(0, center.X - radius, 0, center.Y - radius)
 		end
 		local closestAimPos = nil
-		local closestDist = Settings.FOVRadius
+		local closestDist = Settings.FOVRadius or 350
 		local triggerTarget = false
 		local targets = {}
 		for _, plr in ipairs(Players:GetPlayers()) do
