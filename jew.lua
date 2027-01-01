@@ -177,6 +177,8 @@ local function killswitch()
 		pcall(function()
 			if bar.Outline then bar.Outline:Destroy() end
 			if bar.Fill then bar.Fill:Destroy() end
+			if bar.ShieldOutline then bar.ShieldOutline:Destroy() end
+			if bar.ShieldFill then bar.ShieldFill:Destroy() end
 		end)
 		HealthBars[key] = nil
 	end
@@ -543,7 +545,21 @@ killBtn.MouseButton1Click:Connect(killswitch)
 
 -- ===================== BOX ESP (from Lock Suite) =====================
 local function getShield(char)
-	return char:GetAttribute("Shield") or 0
+	-- common shield sources across games
+	local s = char:GetAttribute("Shield") or char:GetAttribute("Armor") or char:GetAttribute("Energy")
+	if typeof(s) == "number" and s > 0 then return s end
+	for _, name in ipairs({"Shield", "Armor", "ForceField", "Energy", "ShieldValue"}) do
+		local v = char:FindFirstChild(name)
+		if v and v:IsA("NumberValue") then return v.Value end
+		if v and v:IsA("IntValue") then return v.Value end
+		if v and v:IsA("DoubleValue") then return v.Value end
+	end
+	local hum = char:FindFirstChildOfClass("Humanoid")
+	if hum then
+		local a = hum:GetAttribute("Shield") or hum:GetAttribute("Armor")
+		if typeof(a) == "number" and a > 0 then return a end
+	end
+	return 0
 end
 
 local function createBox()
@@ -625,7 +641,10 @@ local function createNameSight()
 	return holder, txt
 end
 
+local SHIELD_BLUE = Color3.fromRGB(60, 140, 255)
+
 local function createHealthBar()
+	-- HP bar (left)
 	local o = Instance.new("Frame")
 	o.BackgroundColor3 = Color3.fromRGB(20, 20, 20)
 	o.BorderSizePixel = 0
@@ -634,12 +653,26 @@ local function createHealthBar()
 	o.Parent = screenGui
 	Instance.new("UICorner", o).CornerRadius = UDim.new(0, 2)
 	local f = Instance.new("Frame")
-	f.BackgroundColor3 = BOX_COLOR
+	f.BackgroundColor3 = BOX_COLOR -- green HP
 	f.BorderSizePixel = 0
 	f.ZIndex = 11
 	f.Parent = o
 	Instance.new("UICorner", f).CornerRadius = UDim.new(0, 2)
-	return { Outline = o, Fill = f }
+	-- Shield bar (right of HP)
+	local so = Instance.new("Frame")
+	so.BackgroundColor3 = Color3.fromRGB(20, 20, 20)
+	so.BorderSizePixel = 0
+	so.Visible = false
+	so.ZIndex = 10
+	so.Parent = screenGui
+	Instance.new("UICorner", so).CornerRadius = UDim.new(0, 2)
+	local sf = Instance.new("Frame")
+	sf.BackgroundColor3 = SHIELD_BLUE
+	sf.BorderSizePixel = 0
+	sf.ZIndex = 11
+	sf.Parent = so
+	Instance.new("UICorner", sf).CornerRadius = UDim.new(0, 2)
+	return { Outline = o, Fill = f, ShieldOutline = so, ShieldFill = sf }
 end
 
 local function createHealthText()
@@ -679,7 +712,12 @@ end
 local function hideAllESP(key)
 	if Boxes[key] then Boxes[key].Visible = false end
 	if NameHolders[key] then NameHolders[key].holder.Visible = false end
-	if HealthBars[key] then HealthBars[key].Outline.Visible = false end
+	if HealthBars[key] then
+		HealthBars[key].Outline.Visible = false
+		if HealthBars[key].ShieldOutline then
+			HealthBars[key].ShieldOutline.Visible = false
+		end
+	end
 	if HealthTexts[key] then HealthTexts[key].Visible = false end
 end
 
@@ -711,10 +749,16 @@ local function updateBoxESP(key, char, plr)
 	local hum = char:FindFirstChildOfClass("Humanoid")
 	if hum then
 		local percent = math.clamp(hum.Health / math.max(hum.MaxHealth, 1), 0, 1)
+		local shield = getShield(char) or 0
+		-- assume max shield 100 if unknown
+		local shieldPct = math.clamp(shield / 100, 0, 1)
+
 		if not HealthBars[key] then HealthBars[key] = createHealthBar() end
 		if not HealthTexts[key] then HealthTexts[key] = createHealthText() end
 		local bar, text = HealthBars[key], HealthTexts[key]
-		bar.Outline.Position = UDim2.new(0, bounds.x - 8, 0, bounds.y)
+
+		-- GREEN HP bar
+		bar.Outline.Position = UDim2.new(0, bounds.x - 10, 0, bounds.y)
 		bar.Outline.Size = UDim2.new(0, 4, 0, bounds.h)
 		bar.Outline.Visible = true
 		bar.Fill.Size = UDim2.new(1, 0, percent, 0)
@@ -726,16 +770,37 @@ local function updateBoxESP(key, char, plr)
 		else
 			bar.Fill.BackgroundColor3 = Color3.fromRGB(255, 60, 60)
 		end
-		local shield = getShield(char)
-		if shield and shield > 0 then
+
+		-- BLUE SHIELD bar (next to HP)
+		if bar.ShieldOutline then
+			if shield > 0 then
+				bar.ShieldOutline.Position = UDim2.new(0, bounds.x - 16, 0, bounds.y)
+				bar.ShieldOutline.Size = UDim2.new(0, 4, 0, bounds.h)
+				bar.ShieldOutline.Visible = true
+				bar.ShieldFill.Size = UDim2.new(1, 0, shieldPct, 0)
+				bar.ShieldFill.Position = UDim2.new(0, 0, 1 - shieldPct, 0)
+				bar.ShieldFill.BackgroundColor3 = SHIELD_BLUE
+			else
+				bar.ShieldOutline.Visible = false
+			end
+		end
+
+		if shield > 0 then
 			text.Text = string.format("%d | SH %d", math.floor(hum.Health), math.floor(shield))
+			text.TextColor3 = SHIELD_BLUE
 		else
 			text.Text = tostring(math.floor(hum.Health))
+			text.TextColor3 = BOX_COLOR
 		end
-		text.Position = UDim2.new(0, bounds.x - 40, 0, bounds.y + bounds.h / 2 - 6)
+		text.Position = UDim2.new(0, bounds.x - 48, 0, bounds.y + bounds.h / 2 - 6)
 		text.Visible = true
 	else
-		if HealthBars[key] then HealthBars[key].Outline.Visible = false end
+		if HealthBars[key] then
+			HealthBars[key].Outline.Visible = false
+			if HealthBars[key].ShieldOutline then
+				HealthBars[key].ShieldOutline.Visible = false
+			end
+		end
 		if HealthTexts[key] then HealthTexts[key].Visible = false end
 	end
 end
