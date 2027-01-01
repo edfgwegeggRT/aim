@@ -143,17 +143,76 @@ end
 
 local function killswitch()
 	Running = false
-	disconnectAll()
+	-- stop loops first
+	pcall(disconnectAll)
 	if noclipConn then pcall(function() noclipConn:Disconnect() end) noclipConn = nil end
-	if Beam then pcall(function() Beam:Destroy() Att0:Destroy() Att1:Destroy() end) end
-	for key in pairs(Boxes) do hideAllESP(key) end
-	-- restore speed
+	-- destroy aim beam
+	if Beam then pcall(function() Beam:Destroy() end) Beam = nil end
+	if Att0 then pcall(function() Att0:Destroy() end) Att0 = nil end
+	if Att1 then pcall(function() Att1:Destroy() end) Att1 = nil end
+	-- fully destroy every ESP UI element (not just hide)
+	local function wipe(tbl, field)
+		for key, obj in pairs(tbl) do
+			pcall(function()
+				if field then
+					if obj[field] then obj[field]:Destroy() end
+				elseif typeof(obj) == "Instance" then
+					obj:Destroy()
+				elseif type(obj) == "table" then
+					if obj.Outline then obj.Outline:Destroy() end
+					if obj.Fill then obj.Fill:Destroy() end
+					if obj.holder then obj.holder:Destroy() end
+				end
+			end)
+			tbl[key] = nil
+		end
+	end
+	wipe(Boxes)
+	wipe(NameHolders) -- has .holder
+	for key, nh in pairs(NameHolders) do
+		pcall(function() if nh.holder then nh.holder:Destroy() end end)
+		NameHolders[key] = nil
+	end
+	for key, bar in pairs(HealthBars) do
+		pcall(function()
+			if bar.Outline then bar.Outline:Destroy() end
+			if bar.Fill then bar.Fill:Destroy() end
+		end)
+		HealthBars[key] = nil
+	end
+	for key, t in pairs(HealthTexts) do
+		pcall(function() t:Destroy() end)
+		HealthTexts[key] = nil
+	end
+	-- restore walkspeed
 	pcall(function()
 		local hum = LocalPlayer.Character and LocalPlayer.Character:FindFirstChildOfClass("Humanoid")
 		if hum then hum.WalkSpeed = originalWalkSpeed end
 	end)
-	if screenGui then screenGui:Destroy() end
-	print("[FullCheat] Killed")
+	-- nuke entire GUI (FOV + menu + ESP children)
+	if screenGui then
+		pcall(function()
+			for _, child in ipairs(screenGui:GetDescendants()) do
+				pcall(function() child:Destroy() end)
+			end
+			screenGui:Destroy()
+		end)
+		screenGui = nil
+	end
+	-- wipe any leftover FullCheat_* / LockGui from CoreGui / PlayerGui / gethui
+	local function wipeGuiFolder(parent)
+		if not parent then return end
+		for _, child in ipairs(parent:GetChildren()) do
+			local n = child.Name or ""
+			if child:IsA("ScreenGui") and (n:find("FullCheat") or n == "LockGui" or n == "LockGui") then
+				pcall(function() child:Destroy() end)
+			end
+		end
+	end
+	pcall(function() wipeGuiFolder(game:GetService("CoreGui")) end)
+	pcall(function() wipeGuiFolder(LocalPlayer:FindFirstChild("PlayerGui")) end)
+	pcall(function() if gethui then wipeGuiFolder(gethui()) end end)
+	print("[FullCheat] Killed — ESP cleared")
 end
 
 -- ===================== NOCLIP =====================
