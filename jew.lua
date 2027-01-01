@@ -30,14 +30,15 @@ local Settings = {
 	AimPriority = "Head",
 	ExcludeText = "",
 	FOVRadius = 500,
+	ShowFOV = true,          -- FOV circle on screen
 	WalkSpeed = 50,           -- when SpeedEnabled
 	-- Keybinds (Enum.KeyCode name as string)
 	AimBind = "MouseButton1", -- left click aim hold (or E, Q, etc.)
-	TriggerBind = "",        -- hold to triggerbot (or leave empty to use FOV auto)
+	TriggerBind = "Q",        -- hold to triggerbot (or leave empty to use FOV auto)
 	MenuBind = "RightShift",
 	KillBind = "End",
-	NoclipBind = "Z",
-	SpeedBind = "I",
+	NoclipBind = "V",
+	SpeedBind = "F",
 }
 
 local UIVisible = false
@@ -266,6 +267,7 @@ local function createToggle(name, key, getExtra, setExtra)
 end
 
 createToggle("ESP", "ESPEnabled")
+createToggle("Show FOV Circle", "ShowFOV")
 createToggle("Aimbot (Hard Lock)", "AimbotEnabled")
 createToggle("Hard Lock Mode", "HardLock")
 createToggle("Triggerbot", "TriggerbotEnabled")
@@ -868,7 +870,7 @@ table.insert(connections, RunService.RenderStepped:Connect(function(dt)
 		end
 
 		local radius = Settings.FOVRadius or 500
-		FOVCircle.Visible = Settings.ESPEnabled or Settings.AimbotEnabled
+		FOVCircle.Visible = Settings.ShowFOV == true
 		if FOVCircle.Visible then
 			FOVCircle.Size = UDim2.new(0, radius * 2, 0, radius * 2)
 			FOVCircle.Position = UDim2.new(0, center.X - radius, 0, center.Y - radius)
