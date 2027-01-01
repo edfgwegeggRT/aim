@@ -750,28 +750,40 @@ local function updateBoxESP(key, char, plr)
 		-- hide any leftover number labels
 		if HealthTexts[key] then HealthTexts[key].Visible = false end
 
-		-- single bar next to box: width 6 — left 3px green HP, right 3px blue shield
+		-- stacked vertical bar (like the reference):
+		-- TOP = blue shield, BOTTOM = green HP  (single column)
 		bar.Outline.Position = UDim2.new(0, bounds.x - 10, 0, bounds.y)
-		bar.Outline.Size = UDim2.new(0, 6, 0, bounds.h)
+		bar.Outline.Size = UDim2.new(0, 5, 0, bounds.h)
 		bar.Outline.Visible = true
 
-		-- GREEN HP (left half of bar)
-		bar.Fill.Size = UDim2.new(0.5, 0, percent, 0)
-		bar.Fill.Position = UDim2.new(0, 0, 1 - percent, 0)
-		if percent > 0.5 then
-			bar.Fill.BackgroundColor3 = BOX_COLOR
-		elseif percent > 0.25 then
-			bar.Fill.BackgroundColor3 = Color3.fromRGB(255, 200, 0)
-		else
-			bar.Fill.BackgroundColor3 = Color3.fromRGB(255, 60, 60)
+		-- Combined stack: bottom portion = HP, top portion = shield
+		-- Layout from bottom of outline upward:
+		--   [0 .. hpHeight] = green HP
+		--   [hpHeight .. hpHeight+shHeight] = blue shield
+		local hpH = percent          -- 0..1 of full bar height
+		local shH = (shield > 0) and shieldPct or 0
+		-- scale so HP + shield fit in the bar (max 1)
+		local total = hpH + shH
+		if total > 1 then
+			local scale = 1 / total
+			hpH = hpH * scale
+			shH = shH * scale
 		end
 
-		-- BLUE SHIELD (right half of bar)
-		if shield > 0 then
+		-- GREEN HP — bottom of bar
+		bar.Fill.Visible = true
+		bar.Fill.BackgroundColor3 = (percent > 0.5 and BOX_COLOR)
+			or (percent > 0.25 and Color3.fromRGB(255, 200, 0))
+			or Color3.fromRGB(255, 60, 60)
+		bar.Fill.Size = UDim2.new(1, 0, hpH, 0)
+		bar.Fill.Position = UDim2.new(0, 0, 1 - hpH, 0)
+
+		-- BLUE SHIELD — stacked on top of HP
+		if shH > 0 then
 			bar.ShieldFill.Visible = true
-			bar.ShieldFill.Size = UDim2.new(0.5, 0, shieldPct, 0)
-			bar.ShieldFill.Position = UDim2.new(0.5, 0, 1 - shieldPct, 0)
 			bar.ShieldFill.BackgroundColor3 = SHIELD_BLUE
+			bar.ShieldFill.Size = UDim2.new(1, 0, shH, 0)
+			bar.ShieldFill.Position = UDim2.new(0, 0, 1 - hpH - shH, 0)
 		else
 			bar.ShieldFill.Visible = false
 		end
