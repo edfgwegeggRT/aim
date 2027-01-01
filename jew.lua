@@ -45,11 +45,12 @@ local UIVisible = false
 local SettingsFile = "full_cheat_settings.json"
 local PermanentExcludes = { ["beenbeams"] = true }
 local ExcludedUsernames = {}
-local SkeletonLines = {}
-local Highlights = {}
-local NameLabels = {}
+local Boxes = {}
+local NameHolders = {}  -- {holder, txt}
 local HealthBars = {}
 local HealthTexts = {}
+local BOX_COLOR = Color3.fromRGB(0, 255, 128)
+local NAME_BG = Color3.fromRGB(10, 16, 12)
 local Beam, Att0, Att1 = nil, nil, nil
 local originalWalkSpeed = 16
 local noclipConn = nil
@@ -145,7 +146,7 @@ local function killswitch()
 	disconnectAll()
 	if noclipConn then pcall(function() noclipConn:Disconnect() end) noclipConn = nil end
 	if Beam then pcall(function() Beam:Destroy() Att0:Destroy() Att1:Destroy() end) end
-	for _, hl in pairs(Highlights) do pcall(function() hl:Destroy() end) end
+	for key in pairs(Boxes) do hideAllESP(key) end
 	-- restore speed
 	pcall(function()
 		local hum = LocalPlayer.Character and LocalPlayer.Character:FindFirstChildOfClass("Humanoid")
@@ -481,185 +482,202 @@ killBtn.Parent = uiFrame
 Instance.new("UICorner", killBtn).CornerRadius = UDim.new(0, 6)
 killBtn.MouseButton1Click:Connect(killswitch)
 
--- ===================== ESP HELPERS =====================
+-- ===================== BOX ESP (from Lock Suite) =====================
 local function getShield(char)
 	return char:GetAttribute("Shield") or 0
 end
 
-local function createLine()
-	local l = Instance.new("Frame")
-	l.BorderSizePixel = 0
-	l.BackgroundColor3 = SKELETON_COLOR
-	l.AnchorPoint = Vector2.new(0.5, 0.5)
-	l.Visible = false
-	l.ZIndex = 10
-	l.Parent = screenGui
-	return l
+local function createBox()
+	local frame = Instance.new("Frame")
+	frame.BackgroundTransparency = 1
+	frame.BorderSizePixel = 0
+	frame.Visible = false
+	frame.ZIndex = 10
+	frame.Parent = screenGui
+	local stroke = Instance.new("UIStroke")
+	stroke.Color = BOX_COLOR
+	stroke.Thickness = 1.8
+	stroke.Transparency = 0.05
+	stroke.Parent = frame
+	-- corner ticks
+	for _, pos in ipairs({
+		{UDim2.new(0,0,0,0), UDim2.new(0,10,0,2)},
+		{UDim2.new(0,0,0,0), UDim2.new(0,2,0,10)},
+		{UDim2.new(1,-10,0,0), UDim2.new(0,10,0,2)},
+		{UDim2.new(1,-2,0,0), UDim2.new(0,2,0,10)},
+		{UDim2.new(0,0,1,-2), UDim2.new(0,10,0,2)},
+		{UDim2.new(0,0,1,-10), UDim2.new(0,2,0,10)},
+		{UDim2.new(1,-10,1,-2), UDim2.new(0,10,0,2)},
+		{UDim2.new(1,-2,1,-10), UDim2.new(0,2,0,10)},
+	}) do
+		local tick = Instance.new("Frame")
+		tick.Position = pos[1]
+		tick.Size = pos[2]
+		tick.BackgroundColor3 = BOX_COLOR
+		tick.BorderSizePixel = 0
+		tick.ZIndex = 11
+		tick.Parent = frame
+	end
+	return frame
 end
 
-local function createNameLabel()
-	local n = Instance.new("TextLabel")
-	n.BackgroundTransparency = 1
-	n.TextColor3 = Color3.new(1, 1, 1)
-	n.Font = Enum.Font.Code
-	n.TextSize = 14
-	n.TextStrokeTransparency = 0.1
-	n.TextStrokeColor3 = Color3.new(0, 0, 0)
-	n.Visible = false
-	n.ZIndex = 15
-	n.Parent = screenGui
-	return n
+local function createNameSight()
+	local holder = Instance.new("Frame")
+	holder.Size = UDim2.new(0, 120, 0, 20)
+	holder.BackgroundColor3 = NAME_BG
+	holder.BackgroundTransparency = 0.2
+	holder.BorderSizePixel = 0
+	holder.Visible = false
+	holder.ZIndex = 12
+	holder.Parent = screenGui
+	Instance.new("UICorner", holder).CornerRadius = UDim.new(0, 6)
+	local hs = Instance.new("UIStroke")
+	hs.Color = BOX_COLOR
+	hs.Thickness = 1
+	hs.Transparency = 0.35
+	hs.Parent = holder
+	local accent = Instance.new("Frame")
+	accent.Size = UDim2.new(0, 3, 0, 12)
+	accent.Position = UDim2.new(0, 4, 0.5, -6)
+	accent.BackgroundColor3 = BOX_COLOR
+	accent.BorderSizePixel = 0
+	accent.ZIndex = 13
+	accent.Parent = holder
+	Instance.new("UICorner", accent).CornerRadius = UDim.new(0, 2)
+	local txt = Instance.new("TextLabel")
+	txt.Size = UDim2.new(1, -12, 1, 0)
+	txt.Position = UDim2.new(0, 9, 0, 0)
+	txt.BackgroundTransparency = 1
+	txt.TextColor3 = Color3.fromRGB(235, 255, 242)
+	txt.Font = Enum.Font.GothamBold
+	txt.TextSize = 11
+	txt.TextXAlignment = Enum.TextXAlignment.Left
+	txt.ZIndex = 13
+	txt.Parent = holder
+	local dot = Instance.new("Frame")
+	dot.Size = UDim2.new(0, 6, 0, 6)
+	dot.AnchorPoint = Vector2.new(0.5, 0.5)
+	dot.Position = UDim2.new(1, -8, 0.5, 0)
+	dot.BackgroundColor3 = BOX_COLOR
+	dot.BorderSizePixel = 0
+	dot.ZIndex = 13
+	dot.Parent = holder
+	Instance.new("UICorner", dot).CornerRadius = UDim.new(1, 0)
+	return holder, txt
 end
 
 local function createHealthBar()
 	local o = Instance.new("Frame")
-	o.BackgroundColor3 = Color3.new(0, 0, 0)
-	o.ZIndex = 12
+	o.BackgroundColor3 = Color3.fromRGB(20, 20, 20)
+	o.BorderSizePixel = 0
 	o.Visible = false
+	o.ZIndex = 10
 	o.Parent = screenGui
+	Instance.new("UICorner", o).CornerRadius = UDim.new(0, 2)
 	local f = Instance.new("Frame")
-	f.BackgroundColor3 = Color3.fromRGB(0, 255, 0)
+	f.BackgroundColor3 = BOX_COLOR
+	f.BorderSizePixel = 0
+	f.ZIndex = 11
 	f.Parent = o
+	Instance.new("UICorner", f).CornerRadius = UDim.new(0, 2)
 	return { Outline = o, Fill = f }
 end
 
 local function createHealthText()
 	local t = Instance.new("TextLabel")
 	t.BackgroundTransparency = 1
-	t.Font = Enum.Font.Code
-	t.TextSize = 13
-	t.TextStrokeTransparency = 0.2
+	t.TextColor3 = BOX_COLOR
+	t.Font = Enum.Font.GothamBold
+	t.TextSize = 10
+	t.TextStrokeTransparency = 0.4
 	t.TextStrokeColor3 = Color3.new(0, 0, 0)
-	t.RichText = true
 	t.Visible = false
-	t.ZIndex = 15
+	t.ZIndex = 12
 	t.Parent = screenGui
 	return t
 end
 
-local function updateHealth(key, char, headScreen)
-	local hum = char:FindFirstChildOfClass("Humanoid")
-	if not hum then return end
-	local hp, maxHp = hum.Health, hum.MaxHealth
-	local shield = getShield(char)
-	local percent = math.clamp(hp / maxHp, 0, 1)
-	if not HealthBars[key] then HealthBars[key] = createHealthBar() end
-	if not HealthTexts[key] then HealthTexts[key] = createHealthText() end
-	local bar, text = HealthBars[key], HealthTexts[key]
-	local barX, barY = headScreen.X - 35, headScreen.Y - 5
-	bar.Outline.Position = UDim2.new(0, barX, 0, barY)
-	bar.Outline.Size = UDim2.new(0, 5, 0, 45)
-	bar.Outline.Visible = true
-	bar.Fill.Size = UDim2.new(1, 0, percent, 0)
-	bar.Fill.Position = UDim2.new(0, 0, 1 - percent, 0)
-	bar.Fill.BackgroundColor3 = Color3.fromRGB(255 * (1 - percent), 255 * percent, 0)
-	text.Text = string.format(
-		'<font color="#00FF00">%d/%d HP</font>  <font color="#4A90E2">%d/100 SH</font>',
-		math.floor(hp), math.floor(maxHp), math.floor(shield)
-	)
-	text.Position = UDim2.new(0, barX - 95, 0, barY + 12)
-	text.Visible = true
+local function getBoxBounds(char)
+	local head = char:FindFirstChild("Head")
+	local root = char:FindFirstChild("HumanoidRootPart")
+	if not (head and root) then return nil end
+	local topPos = head.Position + Vector3.new(0, 0.5, 0)
+	local feetPos = root.Position - Vector3.new(0, 3, 0)
+	local topScreen, topVis = Camera:WorldToViewportPoint(topPos)
+	local botScreen, botVis = Camera:WorldToViewportPoint(feetPos)
+	if not (topVis and botVis) or topScreen.Z <= 0 or botScreen.Z <= 0 then return nil end
+	local height = math.abs(botScreen.Y - topScreen.Y)
+	local width = height * 0.5
+	return {
+		x = topScreen.X - width / 2,
+		y = topScreen.Y,
+		w = width,
+		h = height,
+		headScreen = topScreen,
+	}
 end
 
-local function hideHealth(key)
+local function hideAllESP(key)
+	if Boxes[key] then Boxes[key].Visible = false end
+	if NameHolders[key] then NameHolders[key].holder.Visible = false end
 	if HealthBars[key] then HealthBars[key].Outline.Visible = false end
 	if HealthTexts[key] then HealthTexts[key].Visible = false end
 end
 
-local function ensureHighlight(key, char)
-	if not Highlights[key] then
-		local hl = Instance.new("Highlight")
-		hl.FillTransparency = 0.7
-		hl.OutlineTransparency = 0
-		hl.OutlineColor = OUTLINE_COLOR
-		hl.FillColor = OUTLINE_COLOR
-		hl.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
-		hl.Parent = char
-		Highlights[key] = hl
-	end
-	Highlights[key].Adornee = char
-	Highlights[key].Enabled = true
-end
-
-local function hideHighlight(key)
-	if Highlights[key] then Highlights[key].Enabled = false end
-end
-
-local SkeletonConnections = {
-	{ "Head", "UpperTorso" }, { "UpperTorso", "LowerTorso" },
-	{ "UpperTorso", "LeftUpperArm" }, { "LeftUpperArm", "LeftLowerArm" }, { "LeftLowerArm", "LeftHand" },
-	{ "UpperTorso", "RightUpperArm" }, { "RightUpperArm", "RightLowerArm" }, { "RightLowerArm", "RightHand" },
-	{ "LowerTorso", "LeftUpperLeg" }, { "LeftUpperLeg", "LeftLowerLeg" }, { "LeftLowerLeg", "LeftFoot" },
-	{ "LowerTorso", "RightUpperLeg" }, { "RightUpperLeg", "RightLowerLeg" }, { "RightLowerLeg", "RightFoot" },
-}
-
-local function getBonePositions(char)
-	if not char then return nil end
-	local b = {
-		Head = char:FindFirstChild("Head"),
-		UpperTorso = char:FindFirstChild("UpperTorso") or char:FindFirstChild("Torso"),
-		LowerTorso = char:FindFirstChild("LowerTorso") or char:FindFirstChild("Torso"),
-		LeftUpperArm = char:FindFirstChild("LeftUpperArm") or char:FindFirstChild("Left Arm"),
-		LeftLowerArm = char:FindFirstChild("LeftLowerArm") or char:FindFirstChild("Left Arm"),
-		LeftHand = char:FindFirstChild("LeftHand") or char:FindFirstChild("Left Arm"),
-		RightUpperArm = char:FindFirstChild("RightUpperArm") or char:FindFirstChild("Right Arm"),
-		RightLowerArm = char:FindFirstChild("RightLowerArm") or char:FindFirstChild("Right Arm"),
-		RightHand = char:FindFirstChild("RightHand") or char:FindFirstChild("Right Arm"),
-		LeftUpperLeg = char:FindFirstChild("LeftUpperLeg") or char:FindFirstChild("Left Leg"),
-		LeftLowerLeg = char:FindFirstChild("LeftLowerLeg") or char:FindFirstChild("Left Leg"),
-		LeftFoot = char:FindFirstChild("LeftFoot") or char:FindFirstChild("Left Leg"),
-		RightUpperLeg = char:FindFirstChild("RightUpperLeg") or char:FindFirstChild("Right Leg"),
-		RightLowerLeg = char:FindFirstChild("RightLowerLeg") or char:FindFirstChild("Right Leg"),
-		RightFoot = char:FindFirstChild("RightFoot") or char:FindFirstChild("Right Leg"),
-	}
-	return (b.Head and b.UpperTorso) and b or nil
-end
-
-local function initSkeleton(key)
-	if SkeletonLines[key] then return end
-	SkeletonLines[key] = {}
-	for i = 1, #SkeletonConnections do
-		SkeletonLines[key][i] = createLine()
-	end
-end
-
-local function updateLine(line, from, to)
-	local d = to - from
-	local dist = d.Magnitude
-	if dist < 1 or dist > 400 then
-		line.Visible = false
+local function updateBoxESP(key, char, plr)
+	local bounds = getBoxBounds(char)
+	if not bounds then
+		hideAllESP(key)
 		return
 	end
-	local mid = (from + to) / 2
-	line.Position = UDim2.new(0, mid.X, 0, mid.Y)
-	line.Size = UDim2.new(0, math.clamp(dist, 1, 400), 0, 2)
-	line.Rotation = math.deg(math.atan2(d.Y, d.X))
-	line.Visible = true
-end
 
-local function updateSkeleton(key, char)
-	local lines = SkeletonLines[key]
-	if not lines then return end
-	local bones = getBonePositions(char)
-	if not bones then
-		for _, l in pairs(lines) do l.Visible = false end
-		return
+	if not Boxes[key] then Boxes[key] = createBox() end
+	local box = Boxes[key]
+	box.Position = UDim2.new(0, bounds.x, 0, bounds.y)
+	box.Size = UDim2.new(0, bounds.w, 0, bounds.h)
+	box.Visible = true
+
+	if not NameHolders[key] then
+		local holder, txt = createNameSight()
+		NameHolders[key] = { holder = holder, txt = txt }
 	end
-	local vs = Camera.ViewportSize
-	for i, conn in ipairs(SkeletonConnections) do
-		local line = lines[i]
-		local p1, p2 = bones[conn[1]], bones[conn[2]]
-		if p1 and p2 then
-			local s1, v1 = Camera:WorldToViewportPoint(p1.Position)
-			local s2, v2 = Camera:WorldToViewportPoint(p2.Position)
-			if v1 and v2 and s1.Z > 0 and s2.Z > 0 then
-				updateLine(line, Vector2.new(s1.X, s1.Y), Vector2.new(s2.X, s2.Y))
-			else
-				line.Visible = false
-			end
+	local nh = NameHolders[key]
+	local displayName = (plr and (plr.DisplayName or plr.Name)) or char.Name
+	nh.txt.Text = displayName
+	local textBounds = nh.txt.TextBounds
+	nh.holder.Size = UDim2.new(0, math.max(60, textBounds.X + 34), 0, 20)
+	nh.holder.Position = UDim2.new(0, bounds.x + bounds.w / 2 - nh.holder.Size.X.Offset / 2, 0, bounds.y - 24)
+	nh.holder.Visible = true
+
+	local hum = char:FindFirstChildOfClass("Humanoid")
+	if hum then
+		local percent = math.clamp(hum.Health / math.max(hum.MaxHealth, 1), 0, 1)
+		if not HealthBars[key] then HealthBars[key] = createHealthBar() end
+		if not HealthTexts[key] then HealthTexts[key] = createHealthText() end
+		local bar, text = HealthBars[key], HealthTexts[key]
+		bar.Outline.Position = UDim2.new(0, bounds.x - 8, 0, bounds.y)
+		bar.Outline.Size = UDim2.new(0, 4, 0, bounds.h)
+		bar.Outline.Visible = true
+		bar.Fill.Size = UDim2.new(1, 0, percent, 0)
+		bar.Fill.Position = UDim2.new(0, 0, 1 - percent, 0)
+		if percent > 0.5 then
+			bar.Fill.BackgroundColor3 = BOX_COLOR
+		elseif percent > 0.25 then
+			bar.Fill.BackgroundColor3 = Color3.fromRGB(255, 200, 0)
 		else
-			line.Visible = false
+			bar.Fill.BackgroundColor3 = Color3.fromRGB(255, 60, 60)
 		end
+		local shield = getShield(char)
+		if shield and shield > 0 then
+			text.Text = string.format("%d | SH %d", math.floor(hum.Health), math.floor(shield))
+		else
+			text.Text = tostring(math.floor(hum.Health))
+		end
+		text.Position = UDim2.new(0, bounds.x - 40, 0, bounds.y + bounds.h / 2 - 6)
+		text.Visible = true
+	else
+		if HealthBars[key] then HealthBars[key].Outline.Visible = false end
+		if HealthTexts[key] then HealthTexts[key].Visible = false end
 	end
 end
 
@@ -669,7 +687,7 @@ FOVCircle.ZIndex = 5
 FOVCircle.Parent = screenGui
 Instance.new("UICorner", FOVCircle).CornerRadius = UDim.new(1, 0)
 local fovStroke = Instance.new("UIStroke")
-fovStroke.Color = OUTLINE_COLOR
+fovStroke.Color = BOX_COLOR
 fovStroke.Thickness = 2
 fovStroke.Transparency = 0.4
 fovStroke.Parent = FOVCircle
@@ -887,38 +905,31 @@ table.insert(connections, RunService.RenderStepped:Connect(function(dt)
 		local closestPos, closestDist = nil, radius
 		local triggerTarget = false
 
+		local validESP = {}
 		for _, plr in ipairs(Players:GetPlayers()) do
 			if plr == LocalPlayer or not plr.Character then continue end
 			local char = plr.Character
 			local key = plr
 			local lname = string.lower(plr.Name)
 			if ExcludedUsernames[lname] then
-				hideHighlight(key)
-				hideHealth(key)
-				if SkeletonLines[key] then for _, l in pairs(SkeletonLines[key]) do l.Visible = false end end
-				if NameLabels[key] then NameLabels[key].Visible = false end
+				hideAllESP(key)
 				continue
 			end
 
 			local hum = char:FindFirstChildOfClass("Humanoid")
 			local head = char:FindFirstChild("Head")
 			if not hum or not head or hum.Health <= 0 then
-				hideHighlight(key)
-				hideHealth(key)
-				if NameLabels[key] then NameLabels[key].Visible = false end
+				hideAllESP(key)
 				continue
 			end
 
 			local screen, onScreen = Camera:WorldToViewportPoint(head.Position)
 			if not onScreen or screen.Z <= 0 then
-				hideHighlight(key)
-				hideHealth(key)
-				if NameLabels[key] then NameLabels[key].Visible = false end
+				hideAllESP(key)
 				continue
 			end
 
 			local aimPos = getAimPosition(char, head)
-			-- Hard lock mode ignores LOS walls for aim selection (still prefers closer to crosshair)
 			local dist = (Vector2.new(screen.X, screen.Y) - center).Magnitude
 			local los = Settings.HardLock or hasClearLOS(camPos, aimPos, char)
 			if los and dist < closestDist then
@@ -928,20 +939,15 @@ table.insert(connections, RunService.RenderStepped:Connect(function(dt)
 			if dist < 45 then triggerTarget = true end
 
 			if Settings.ESPEnabled then
-				ensureHighlight(key, char)
-				initSkeleton(key)
-				updateSkeleton(key, char)
-				updateHealth(key, char, screen)
-				if not NameLabels[key] then NameLabels[key] = createNameLabel() end
-				NameLabels[key].Text = plr.DisplayName or plr.Name
-				NameLabels[key].Position = UDim2.new(0, screen.X, 0, screen.Y - 25)
-				NameLabels[key].Visible = true
+				updateBoxESP(key, char, plr)
+				validESP[key] = true
 			else
-				hideHighlight(key)
-				hideHealth(key)
-				if SkeletonLines[key] then for _, l in pairs(SkeletonLines[key]) do l.Visible = false end end
-				if NameLabels[key] then NameLabels[key].Visible = false end
+				hideAllESP(key)
 			end
+		end
+		-- hide ESP for players no longer valid this frame
+		for key in pairs(Boxes) do
+			if not validESP[key] then hideAllESP(key) end
 		end
 
 		-- AIMBOT: hold AimBind key
