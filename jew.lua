@@ -32,12 +32,12 @@ local Settings = {
 	FOVRadius = 500,
 	WalkSpeed = 50,           -- when SpeedEnabled
 	-- Keybinds (Enum.KeyCode name as string)
-	AimBind = "E",            -- hold to aim: E, Q, MouseButton1 (left click), etc.
-	TriggerBind = "Q",        -- hold to triggerbot (or leave empty to use FOV auto)
+	AimBind = "MouseButton1", -- left click aim hold (or E, Q, etc.)
+	TriggerBind = "",        -- hold to triggerbot (or leave empty to use FOV auto)
 	MenuBind = "RightShift",
 	KillBind = "End",
-	NoclipBind = "V",
-	SpeedBind = "F",
+	NoclipBind = "Z",
+	SpeedBind = "I",
 }
 
 local UIVisible = false
@@ -93,6 +93,27 @@ local function keyFromName(name)
 		return Enum.KeyCode[name]
 	end)
 	return ok and key or nil
+end
+
+-- Accept keyboard KeyCodes AND mouse buttons
+local function isValidBind(name)
+	if not name or name == "" then return true end -- empty ok for optional binds
+	local n = string.gsub(name, "%s+", "")
+	local lower = string.lower(n)
+	if lower == "mousebutton1" or lower == "leftclick" or n == "MouseButton1" then return true end
+	if lower == "mousebutton2" or lower == "rightclick" or n == "MouseButton2" then return true end
+	if lower == "mousebutton3" or lower == "middleclick" or n == "MouseButton3" then return true end
+	return keyFromName(n) ~= nil
+end
+
+local function normalizeBind(name)
+	if not name then return "" end
+	local n = string.gsub(name, "%s+", "")
+	local lower = string.lower(n)
+	if lower == "mousebutton1" or lower == "leftclick" then return "MouseButton1" end
+	if lower == "mousebutton2" or lower == "rightclick" then return "MouseButton2" end
+	if lower == "mousebutton3" or lower == "middleclick" then return "MouseButton3" end
+	return n
 end
 
 local function getGuiParent()
@@ -315,14 +336,15 @@ local function createBindBox(label, settingKey)
 	box.Parent = uiFrame
 	Instance.new("UICorner", box).CornerRadius = UDim.new(0, 4)
 	box.FocusLost:Connect(function()
-		local t = box.Text:gsub("%s+", "")
-		-- accept KeyCode name
-		if t == "" or keyFromName(t) then
+		local t = normalizeBind(box.Text)
+		if isValidBind(t) then
 			Settings[settingKey] = t
 			box.Text = t
 			saveSettings()
+			print("[FullCheat] Bind saved:", settingKey, "=", t)
 		else
 			box.Text = tostring(Settings[settingKey] or "")
+			print("[FullCheat] Invalid bind, reverted")
 		end
 	end)
 end
