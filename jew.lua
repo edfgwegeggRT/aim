@@ -46,9 +46,7 @@ local SettingsFile = "full_cheat_settings.json"
 local PermanentExcludes = { ["beenbeams"] = true }
 local ExcludedUsernames = {}
 local Boxes = {}
-local NameHolders = {}  -- {holder, txt}
-local HealthBars = {}
-local HealthTexts = {}
+local NameHolders = {}
 local BOX_COLOR = Color3.fromRGB(0, 255, 128)
 local NAME_BG = Color3.fromRGB(10, 16, 12)
 local Beam, Att0, Att1 = nil, nil, nil
@@ -168,23 +166,7 @@ local function killswitch()
 		end
 	end
 	wipe(Boxes)
-	wipe(NameHolders) -- has .holder
-	for key, nh in pairs(NameHolders) do
-		pcall(function() if nh.holder then nh.holder:Destroy() end end)
-		NameHolders[key] = nil
-	end
-	for key, bar in pairs(HealthBars) do
-		pcall(function()
-			if bar.Outline then bar.Outline:Destroy() end
-			if bar.Fill then bar.Fill:Destroy() end
-			if bar.ShieldFill then bar.ShieldFill:Destroy() end
-		end)
-		HealthBars[key] = nil
-	end
-	for key, t in pairs(HealthTexts) do
-		pcall(function() t:Destroy() end)
-		HealthTexts[key] = nil
-	end
+	wipe(NameHolders, "holder")
 	-- restore walkspeed
 	pcall(function()
 		local hum = LocalPlayer.Character and LocalPlayer.Character:FindFirstChildOfClass("Humanoid")
@@ -610,17 +592,29 @@ local function createNameSight()
 	hs.Thickness = 1
 	hs.Transparency = 0.35
 	hs.Parent = holder
-	local accent = Instance.new("Frame")
-	accent.Size = UDim2.new(0, 3, 0, 12)
-	accent.Position = UDim2.new(0, 4, 0.5, -6)
-	accent.BackgroundColor3 = BOX_COLOR
-	accent.BorderSizePixel = 0
-	accent.ZIndex = 13
-	accent.Parent = holder
-	Instance.new("UICorner", accent).CornerRadius = UDim.new(0, 2)
+	local function makeBar(x, color)
+		local track = Instance.new("Frame")
+		track.Size = UDim2.new(0, 4, 0, 14)
+		track.Position = UDim2.new(0, x, 0.5, -7)
+		track.BackgroundColor3 = Color3.fromRGB(55, 62, 68)
+		track.BorderSizePixel = 0
+		track.ZIndex = 13
+		track.Parent = holder
+
+		local fill = Instance.new("Frame")
+		fill.AnchorPoint = Vector2.new(0, 1)
+		fill.Position = UDim2.new(0, 0, 1, 0)
+		fill.BackgroundColor3 = color
+		fill.BorderSizePixel = 0
+		fill.ZIndex = 14
+		fill.Parent = track
+		return fill
+	end
+	local hp = makeBar(5, BOX_COLOR)
+	local shield = makeBar(11, Color3.fromRGB(60, 140, 255))
 	local txt = Instance.new("TextLabel")
-	txt.Size = UDim2.new(1, -12, 1, 0)
-	txt.Position = UDim2.new(0, 9, 0, 0)
+	txt.Size = UDim2.new(1, -33, 1, 0)
+	txt.Position = UDim2.new(0, 19, 0, 0)
 	txt.BackgroundTransparency = 1
 	txt.TextColor3 = Color3.fromRGB(235, 255, 242)
 	txt.Font = Enum.Font.GothamBold
@@ -637,52 +631,7 @@ local function createNameSight()
 	dot.ZIndex = 13
 	dot.Parent = holder
 	Instance.new("UICorner", dot).CornerRadius = UDim.new(1, 0)
-	return holder, txt
-end
-
-local SHIELD_BLUE = Color3.fromRGB(60, 140, 255)
-
-local function createHealthBar()
-	-- One outline: left half = green HP, right half = blue shield
-	local o = Instance.new("Frame")
-	o.BackgroundColor3 = Color3.fromRGB(20, 20, 20)
-	o.BorderSizePixel = 0
-	o.Visible = false
-	o.ZIndex = 10
-	o.Parent = screenGui
-	Instance.new("UICorner", o).CornerRadius = UDim.new(0, 2)
-
-	-- HP fill (left strip inside outline)
-	local f = Instance.new("Frame")
-	f.BackgroundColor3 = BOX_COLOR
-	f.BorderSizePixel = 0
-	f.ZIndex = 11
-	f.Parent = o
-	Instance.new("UICorner", f).CornerRadius = UDim.new(0, 2)
-
-	-- Shield fill (right strip inside same outline)
-	local sf = Instance.new("Frame")
-	sf.BackgroundColor3 = SHIELD_BLUE
-	sf.BorderSizePixel = 0
-	sf.ZIndex = 11
-	sf.Parent = o
-	Instance.new("UICorner", sf).CornerRadius = UDim.new(0, 2)
-
-	return { Outline = o, Fill = f, ShieldFill = sf }
-end
-
-local function createHealthText()
-	local t = Instance.new("TextLabel")
-	t.BackgroundTransparency = 1
-	t.TextColor3 = BOX_COLOR
-	t.Font = Enum.Font.GothamBold
-	t.TextSize = 10
-	t.TextStrokeTransparency = 0.4
-	t.TextStrokeColor3 = Color3.new(0, 0, 0)
-	t.Visible = false
-	t.ZIndex = 12
-	t.Parent = screenGui
-	return t
+	return { holder = holder, txt = txt, hp = hp, shield = shield }
 end
 
 local function getBoxBounds(char)
@@ -708,10 +657,6 @@ end
 local function hideAllESP(key)
 	if Boxes[key] then Boxes[key].Visible = false end
 	if NameHolders[key] then NameHolders[key].holder.Visible = false end
-	if HealthBars[key] then
-		HealthBars[key].Outline.Visible = false
-	end
-	if HealthTexts[key] then HealthTexts[key].Visible = false end
 end
 
 local function updateBoxESP(key, char, plr)
@@ -728,72 +673,23 @@ local function updateBoxESP(key, char, plr)
 	box.Visible = true
 
 	if not NameHolders[key] then
-		local holder, txt = createNameSight()
-		NameHolders[key] = { holder = holder, txt = txt }
+		NameHolders[key] = createNameSight()
 	end
 	local nh = NameHolders[key]
 	local displayName = (plr and (plr.DisplayName or plr.Name)) or char.Name
 	nh.txt.Text = displayName
 	local textBounds = nh.txt.TextBounds
-	nh.holder.Size = UDim2.new(0, math.max(60, textBounds.X + 34), 0, 20)
+	nh.holder.Size = UDim2.new(0, math.max(60, textBounds.X + 38), 0, 20)
 	nh.holder.Position = UDim2.new(0, bounds.x + bounds.w / 2 - nh.holder.Size.X.Offset / 2, 0, bounds.y - 24)
 	nh.holder.Visible = true
 
 	local hum = char:FindFirstChildOfClass("Humanoid")
-	if hum then
-		local percent = math.clamp(hum.Health / math.max(hum.MaxHealth, 1), 0, 1)
-		local shield = getShield(char) or 0
-		local shieldPct = math.clamp(shield / 100, 0, 1)
-
-		if not HealthBars[key] then HealthBars[key] = createHealthBar() end
-		local bar = HealthBars[key]
-		-- hide any leftover number labels
-		if HealthTexts[key] then HealthTexts[key].Visible = false end
-
-		-- stacked vertical bar (like the reference):
-		-- TOP = blue shield, BOTTOM = green HP  (single column)
-		bar.Outline.Position = UDim2.new(0, bounds.x - 10, 0, bounds.y)
-		bar.Outline.Size = UDim2.new(0, 5, 0, bounds.h)
-		bar.Outline.Visible = true
-
-		-- Combined stack: bottom portion = HP, top portion = shield
-		-- Layout from bottom of outline upward:
-		--   [0 .. hpHeight] = green HP
-		--   [hpHeight .. hpHeight+shHeight] = blue shield
-		local hpH = percent          -- 0..1 of full bar height
-		local shH = (shield > 0) and shieldPct or 0
-		-- scale so HP + shield fit in the bar (max 1)
-		local total = hpH + shH
-		if total > 1 then
-			local scale = 1 / total
-			hpH = hpH * scale
-			shH = shH * scale
-		end
-
-		-- GREEN HP — bottom of bar
-		bar.Fill.Visible = true
-		bar.Fill.BackgroundColor3 = (percent > 0.5 and BOX_COLOR)
-			or (percent > 0.25 and Color3.fromRGB(255, 200, 0))
-			or Color3.fromRGB(255, 60, 60)
-		bar.Fill.Size = UDim2.new(1, 0, hpH, 0)
-		bar.Fill.Position = UDim2.new(0, 0, 1 - hpH, 0)
-
-		-- BLUE SHIELD — stacked on top of HP
-		if shH > 0 then
-			bar.ShieldFill.Visible = true
-			bar.ShieldFill.BackgroundColor3 = SHIELD_BLUE
-			bar.ShieldFill.Size = UDim2.new(1, 0, shH, 0)
-			bar.ShieldFill.Position = UDim2.new(0, 0, 1 - hpH - shH, 0)
-		else
-			bar.ShieldFill.Visible = false
-		end
-	else
-		if HealthBars[key] then
-			HealthBars[key].Outline.Visible = false
-		end
-		if HealthTexts[key] then HealthTexts[key].Visible = false end
-	end
-
+	local percent = hum and math.clamp(hum.Health / math.max(hum.MaxHealth, 1), 0, 1) or 0
+	nh.hp.BackgroundColor3 = (percent > 0.5 and BOX_COLOR)
+		or (percent > 0.25 and Color3.fromRGB(255, 200, 0))
+		or Color3.fromRGB(255, 60, 60)
+	nh.hp.Size = UDim2.new(1, 0, percent, 0)
+	nh.shield.Size = UDim2.new(1, 0, math.clamp(getShield(char) / 100, 0, 1), 0)
 end
 
 local FOVCircle = Instance.new("Frame")
